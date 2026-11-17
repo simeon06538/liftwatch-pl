@@ -1,0 +1,1178 @@
+{
+ "source": "LiftingCast public meet databases (40 recent USAPL / Powerlifting America meets)",
+ "scanned": "2026-11-17",
+ "teams": [
+  {
+   "name": "UL Lafayette",
+   "entries": 45
+  },
+  {
+   "name": "Ironside",
+   "entries": 37
+  },
+  {
+   "name": "Gator Powerlifting",
+   "entries": 36
+  },
+  {
+   "name": "USF",
+   "entries": 30
+  },
+  {
+   "name": "URI Powerlifting",
+   "entries": 24
+  },
+  {
+   "name": "FSU",
+   "entries": 23
+  },
+  {
+   "name": "LSU Powerlifting",
+   "entries": 23
+  },
+  {
+   "name": "NUPL",
+   "entries": 23
+  },
+  {
+   "name": "Zest Power Gym",
+   "entries": 23
+  },
+  {
+   "name": "Cornell University",
+   "entries": 22
+  },
+  {
+   "name": "SHSU",
+   "entries": 22
+  },
+  {
+   "name": "Columbia University",
+   "entries": 20
+  },
+  {
+   "name": "Empire Powerlifting Co.",
+   "entries": 19
+  },
+  {
+   "name": "FIU Powerlifting",
+   "entries": 19
+  },
+  {
+   "name": "FPU",
+   "entries": 18
+  },
+  {
+   "name": "Roseville Powerlifting",
+   "entries": 18
+  },
+  {
+   "name": "Spartan Powerlifting @ SJSU",
+   "entries": 18
+  },
+  {
+   "name": "UVM Powerlifting",
+   "entries": 16
+  },
+  {
+   "name": "Auburn Barbell Club",
+   "entries": 15
+  },
+  {
+   "name": "Blue Mountain Christian University",
+   "entries": 15
+  },
+  {
+   "name": "Builtbeast Gym",
+   "entries": 15
+  },
+  {
+   "name": "Friends University",
+   "entries": 14
+  },
+  {
+   "name": "Strength Academy",
+   "entries": 14
+  },
+  {
+   "name": "Washington University Powerlifting Team",
+   "entries": 14
+  },
+  {
+   "name": "Army Powerlifting",
+   "entries": 13
+  },
+  {
+   "name": "Bronc Barbell Powerlifting",
+   "entries": 13
+  },
+  {
+   "name": "Brown University",
+   "entries": 13
+  },
+  {
+   "name": "Princeton University",
+   "entries": 13
+  },
+  {
+   "name": "Baltic Powerlifting",
+   "entries": 12
+  },
+  {
+   "name": "Momentum Powerlifting",
+   "entries": 12
+  },
+  {
+   "name": "US Naval Academy",
+   "entries": 12
+  },
+  {
+   "name": "Utah State",
+   "entries": 12
+  },
+  {
+   "name": "Wausaukee Rangers",
+   "entries": 12
+  },
+  {
+   "name": "Better Through The Barbell",
+   "entries": 11
+  },
+  {
+   "name": "Dartmouth College",
+   "entries": 11
+  },
+  {
+   "name": "PRP/Mullennex Powerhouse",
+   "entries": 11
+  },
+  {
+   "name": "Horsepower at UAH",
+   "entries": 10
+  },
+  {
+   "name": "Kelly Walsh",
+   "entries": 10
+  },
+  {
+   "name": "Missouri Valley University",
+   "entries": 10
+  },
+  {
+   "name": "Stony Brook Strength Club",
+   "entries": 10
+  },
+  {
+   "name": "Team Lam",
+   "entries": 10
+  },
+  {
+   "name": "U Mass Powerlifting",
+   "entries": 10
+  },
+  {
+   "name": "UMiami",
+   "entries": 10
+  },
+  {
+   "name": "UVAPL",
+   "entries": 10
+  },
+  {
+   "name": "VTPL",
+   "entries": 10
+  },
+  {
+   "name": "DOntquIT",
+   "entries": 9
+  },
+  {
+   "name": "Michigan State University Powerlifting",
+   "entries": 9
+  },
+  {
+   "name": "mustache fitness",
+   "entries": 9
+  },
+  {
+   "name": "Strick's Powerlifting Club",
+   "entries": 9
+  },
+  {
+   "name": "ULM Powerlifting",
+   "entries": 9
+  },
+  {
+   "name": "go/powerlifting",
+   "entries": 8
+  },
+  {
+   "name": "Harvard University",
+   "entries": 8
+  },
+  {
+   "name": "Keil High School",
+   "entries": 8
+  },
+  {
+   "name": "McKendree University",
+   "entries": 8
+  },
+  {
+   "name": "Tarleton Powerlifting",
+   "entries": 8
+  },
+  {
+   "name": "The Strength Initiative",
+   "entries": 8
+  },
+  {
+   "name": "UNLEASHED",
+   "entries": 8
+  },
+  {
+   "name": "Yale University",
+   "entries": 8
+  },
+  {
+   "name": "ERAU",
+   "entries": 7
+  },
+  {
+   "name": "Forte Strength Systems",
+   "entries": 7
+  },
+  {
+   "name": "Lift For Life",
+   "entries": 7
+  },
+  {
+   "name": "Powerlifting at Berkeley",
+   "entries": 7
+  },
+  {
+   "name": "Seattle Strength and Power",
+   "entries": 7
+  },
+  {
+   "name": "SEMO Strength",
+   "entries": 7
+  },
+  {
+   "name": "Superhero Athletics",
+   "entries": 7
+  },
+  {
+   "name": "University of Michigan Powerlifting",
+   "entries": 7
+  },
+  {
+   "name": "University of Pennsylvania",
+   "entries": 7
+  },
+  {
+   "name": "University of Pittsburgh",
+   "entries": 7
+  },
+  {
+   "name": "Uplift Boulder",
+   "entries": 7
+  },
+  {
+   "name": "Bress and Barbell",
+   "entries": 6
+  },
+  {
+   "name": "Defiance College",
+   "entries": 6
+  },
+  {
+   "name": "ECU Club Powerlifting",
+   "entries": 6
+  },
+  {
+   "name": "Notre Dame University",
+   "entries": 6
+  },
+  {
+   "name": "NTL",
+   "entries": 6
+  },
+  {
+   "name": "UCF",
+   "entries": 6
+  },
+  {
+   "name": "William Jewel College",
+   "entries": 6
+  },
+  {
+   "name": "509 Power",
+   "entries": 5
+  },
+  {
+   "name": "ATS",
+   "entries": 5
+  },
+  {
+   "name": "CCU Club PowerLifting",
+   "entries": 5
+  },
+  {
+   "name": "Charlotte Lifters Club",
+   "entries": 5
+  },
+  {
+   "name": "Denver Barbell Club",
+   "entries": 5
+  },
+  {
+   "name": "Flexx Training Systems",
+   "entries": 5
+  },
+  {
+   "name": "FranU",
+   "entries": 5
+  },
+  {
+   "name": "FUERZA TRAINING SYSTEMS",
+   "entries": 5
+  },
+  {
+   "name": "Kent State University",
+   "entries": 5
+  },
+  {
+   "name": "Kindred Strength",
+   "entries": 5
+  },
+  {
+   "name": "Liberate Strength",
+   "entries": 5
+  },
+  {
+   "name": "Muscle + Mindset",
+   "entries": 5
+  },
+  {
+   "name": "Never Satisfied Strength",
+   "entries": 5
+  },
+  {
+   "name": "Omni Strength",
+   "entries": 5
+  },
+  {
+   "name": "OU ARMY ROTC",
+   "entries": 5
+  },
+  {
+   "name": "Priority One Fitness",
+   "entries": 5
+  },
+  {
+   "name": "PureNRGY",
+   "entries": 5
+  },
+  {
+   "name": "Relentless",
+   "entries": 5
+  },
+  {
+   "name": "Sculpted Strength",
+   "entries": 5
+  },
+  {
+   "name": "Temple University",
+   "entries": 5
+  },
+  {
+   "name": "University Of Toledo Power Lifting",
+   "entries": 5
+  },
+  {
+   "name": "+2xp",
+   "entries": 4
+  },
+  {
+   "name": "Anchor Strength Systems",
+   "entries": 4
+  },
+  {
+   "name": "Become Better Sport Performance",
+   "entries": 4
+  },
+  {
+   "name": "Doberman Weightlifting Club",
+   "entries": 4
+  },
+  {
+   "name": "Exceed Performance",
+   "entries": 4
+  },
+  {
+   "name": "FGCU",
+   "entries": 4
+  },
+  {
+   "name": "Glenrock Barbell Club",
+   "entries": 4
+  },
+  {
+   "name": "Grudge Grip",
+   "entries": 4
+  },
+  {
+   "name": "IVA Powerlifting",
+   "entries": 4
+  },
+  {
+   "name": "Liftmas",
+   "entries": 4
+  },
+  {
+   "name": "Matador Powerlifting",
+   "entries": 4
+  },
+  {
+   "name": "Paradise Coast Personal Training",
+   "entries": 4
+  },
+  {
+   "name": "prime strength",
+   "entries": 4
+  },
+  {
+   "name": "RIT Powerlifting",
+   "entries": 4
+  },
+  {
+   "name": "South Brooklyn Weightlifting Club",
+   "entries": 4
+  },
+  {
+   "name": "Strength Dynamics",
+   "entries": 4
+  },
+  {
+   "name": "Strength Over Everything",
+   "entries": 4
+  },
+  {
+   "name": "Adapted Strength",
+   "entries": 3
+  },
+  {
+   "name": "Barbender Academy",
+   "entries": 3
+  },
+  {
+   "name": "Djikstra",
+   "entries": 3
+  },
+  {
+   "name": "DOXIAN",
+   "entries": 3
+  },
+  {
+   "name": "FULLIFTS",
+   "entries": 3
+  },
+  {
+   "name": "Heavy Metal",
+   "entries": 3
+  },
+  {
+   "name": "Hudson Valley Powerlifting",
+   "entries": 3
+  },
+  {
+   "name": "Lebanon Barbell Club",
+   "entries": 3
+  },
+  {
+   "name": "Lions Den Power house gym",
+   "entries": 3
+  },
+  {
+   "name": "Mountain Man Performance",
+   "entries": 3
+  },
+  {
+   "name": "Northwood University",
+   "entries": 3
+  },
+  {
+   "name": "PDX Muscle",
+   "entries": 3
+  },
+  {
+   "name": "Pittsburgh Fitness Project",
+   "entries": 3
+  },
+  {
+   "name": "Portage Elite Powerlifting",
+   "entries": 3
+  },
+  {
+   "name": "PowerByBarbell",
+   "entries": 3
+  },
+  {
+   "name": "Primal Athletics",
+   "entries": 3
+  },
+  {
+   "name": "Radford Powerlifting",
+   "entries": 3
+  },
+  {
+   "name": "Team Outlier",
+   "entries": 3
+  },
+  {
+   "name": "Top End Strength",
+   "entries": 3
+  },
+  {
+   "name": "Urban Powerhouse",
+   "entries": 3
+  },
+  {
+   "name": "Wichita Falls Athletic Club",
+   "entries": 3
+  },
+  {
+   "name": "A-Team Strength",
+   "entries": 2
+  },
+  {
+   "name": "A1 Fitness",
+   "entries": 2
+  },
+  {
+   "name": "Atomu Strength Systems",
+   "entries": 2
+  },
+  {
+   "name": "Buccaneer Barbell",
+   "entries": 2
+  },
+  {
+   "name": "Clean Strength Fitness",
+   "entries": 2
+  },
+  {
+   "name": "Corps Fitness",
+   "entries": 2
+  },
+  {
+   "name": "Davey Strength",
+   "entries": 2
+  },
+  {
+   "name": "Dirty Gym, Dayton",
+   "entries": 2
+  },
+  {
+   "name": "DMD",
+   "entries": 2
+  },
+  {
+   "name": "DSC",
+   "entries": 2
+  },
+  {
+   "name": "Fairfield University Powerlifting",
+   "entries": 2
+  },
+  {
+   "name": "GBSC",
+   "entries": 2
+  },
+  {
+   "name": "goku time",
+   "entries": 2
+  },
+  {
+   "name": "Grand Valley State University",
+   "entries": 2
+  },
+  {
+   "name": "Ironbound Strength",
+   "entries": 2
+  },
+  {
+   "name": "Jummy peeps ( coached by Brit)",
+   "entries": 2
+  },
+  {
+   "name": "Lakas Gainz",
+   "entries": 2
+  },
+  {
+   "name": "Liberty",
+   "entries": 2
+  },
+  {
+   "name": "Merrimack College Powerlifting",
+   "entries": 2
+  },
+  {
+   "name": "NSU",
+   "entries": 2
+  },
+  {
+   "name": "OPS",
+   "entries": 2
+  },
+  {
+   "name": "Powerlifting at UT Tyler",
+   "entries": 2
+  },
+  {
+   "name": "Resilient Strength",
+   "entries": 2
+  },
+  {
+   "name": "Rochester Performance Gym",
+   "entries": 2
+  },
+  {
+   "name": "Shyne on Strength",
+   "entries": 2
+  },
+  {
+   "name": "Sovereign Strength",
+   "entries": 2
+  },
+  {
+   "name": "Supreme Strength",
+   "entries": 2
+  },
+  {
+   "name": "Taylor",
+   "entries": 2
+  },
+  {
+   "name": "The Gym",
+   "entries": 2
+  },
+  {
+   "name": "The Willpower Method",
+   "entries": 2
+  },
+  {
+   "name": "TR strength systems",
+   "entries": 2
+  },
+  {
+   "name": "U Mass Lowell",
+   "entries": 2
+  },
+  {
+   "name": "USD Powerlifting Club",
+   "entries": 2
+  },
+  {
+   "name": "VCUPL",
+   "entries": 2
+  },
+  {
+   "name": "325 Fitness",
+   "entries": 1
+  },
+  {
+   "name": "9/9",
+   "entries": 1
+  },
+  {
+   "name": "A&N Strength Services",
+   "entries": 1
+  },
+  {
+   "name": "Aegis Strength",
+   "entries": 1
+  },
+  {
+   "name": "Anthony Strength Systems",
+   "entries": 1
+  },
+  {
+   "name": "APE",
+   "entries": 1
+  },
+  {
+   "name": "ARC",
+   "entries": 1
+  },
+  {
+   "name": "Axis Strength Systems",
+   "entries": 1
+  },
+  {
+   "name": "Axis Training Systems",
+   "entries": 1
+  },
+  {
+   "name": "Bad Hand",
+   "entries": 1
+  },
+  {
+   "name": "Barbell Medicine",
+   "entries": 1
+  },
+  {
+   "name": "Based coaching",
+   "entries": 1
+  },
+  {
+   "name": "Basement Barbell",
+   "entries": 1
+  },
+  {
+   "name": "benchbros",
+   "entries": 1
+  },
+  {
+   "name": "Bia",
+   "entries": 1
+  },
+  {
+   "name": "Blessed Strength Athletics",
+   "entries": 1
+  },
+  {
+   "name": "Blueprint Strength",
+   "entries": 1
+  },
+  {
+   "name": "Bombaclattians",
+   "entries": 1
+  },
+  {
+   "name": "Brown",
+   "entries": 1
+  },
+  {
+   "name": "BruzzBarbell",
+   "entries": 1
+  },
+  {
+   "name": "BYG",
+   "entries": 1
+  },
+  {
+   "name": "Cal Poly Barbell",
+   "entries": 1
+  },
+  {
+   "name": "Carlos",
+   "entries": 1
+  },
+  {
+   "name": "Carnegie Mellon University",
+   "entries": 1
+  },
+  {
+   "name": "Case Western Reserve University",
+   "entries": 1
+  },
+  {
+   "name": "CC FIT",
+   "entries": 1
+  },
+  {
+   "name": "Cebu Institute of Technology University",
+   "entries": 1
+  },
+  {
+   "name": "Chandler",
+   "entries": 1
+  },
+  {
+   "name": "ChimpFit",
+   "entries": 1
+  },
+  {
+   "name": "Chris Brady Strength",
+   "entries": 1
+  },
+  {
+   "name": "CHSPL (California High School Powerlifting)",
+   "entries": 1
+  },
+  {
+   "name": "Craftsmanship",
+   "entries": 1
+  },
+  {
+   "name": "Credible Strength",
+   "entries": 1
+  },
+  {
+   "name": "DadBod Strength Powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "Doc's Gym",
+   "entries": 1
+  },
+  {
+   "name": "Drexel University",
+   "entries": 1
+  },
+  {
+   "name": "DrozStrength",
+   "entries": 1
+  },
+  {
+   "name": "Dugoni Lifts",
+   "entries": 1
+  },
+  {
+   "name": "Ergon Elite",
+   "entries": 1
+  },
+  {
+   "name": "FAU",
+   "entries": 1
+  },
+  {
+   "name": "First Step",
+   "entries": 1
+  },
+  {
+   "name": "Flexx",
+   "entries": 1
+  },
+  {
+   "name": "Forged Barbell",
+   "entries": 1
+  },
+  {
+   "name": "Forte Strength",
+   "entries": 1
+  },
+  {
+   "name": "Fortified Strength",
+   "entries": 1
+  },
+  {
+   "name": "Generation Strength",
+   "entries": 1
+  },
+  {
+   "name": "GMUPL",
+   "entries": 1
+  },
+  {
+   "name": "Gnarly Fit",
+   "entries": 1
+  },
+  {
+   "name": "GoHAMorDIE",
+   "entries": 1
+  },
+  {
+   "name": "Good Lift Performance",
+   "entries": 1
+  },
+  {
+   "name": "Grizzly Strength",
+   "entries": 1
+  },
+  {
+   "name": "Gym Granny",
+   "entries": 1
+  },
+  {
+   "name": "Hale's Gym",
+   "entries": 1
+  },
+  {
+   "name": "Hammer Forged Strength",
+   "entries": 1
+  },
+  {
+   "name": "hexaforce",
+   "entries": 1
+  },
+  {
+   "name": "Immortals",
+   "entries": 1
+  },
+  {
+   "name": "Independent Athlete",
+   "entries": 1
+  },
+  {
+   "name": "Iron disciple",
+   "entries": 1
+  },
+  {
+   "name": "Iron Side",
+   "entries": 1
+  },
+  {
+   "name": "Iron Sovereignty",
+   "entries": 1
+  },
+  {
+   "name": "ISC Guam",
+   "entries": 1
+  },
+  {
+   "name": "Jacksonville State Lifting Club",
+   "entries": 1
+  },
+  {
+   "name": "JV Training",
+   "entries": 1
+  },
+  {
+   "name": "Kaiju Fitness",
+   "entries": 1
+  },
+  {
+   "name": "Living Wisdom Kriyateens",
+   "entries": 1
+  },
+  {
+   "name": "Louisiana Tech",
+   "entries": 1
+  },
+  {
+   "name": "LSU Alexandria",
+   "entries": 1
+  },
+  {
+   "name": "Ludington Athletic Club",
+   "entries": 1
+  },
+  {
+   "name": "Mana method",
+   "entries": 1
+  },
+  {
+   "name": "Mavericks Powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "Mcneese State powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "Mini strength System",
+   "entries": 1
+  },
+  {
+   "name": "Momento Strength",
+   "entries": 1
+  },
+  {
+   "name": "Naab",
+   "entries": 1
+  },
+  {
+   "name": "Natalie’s Monsters",
+   "entries": 1
+  },
+  {
+   "name": "Northeastern High School",
+   "entries": 1
+  },
+  {
+   "name": "Onyx Powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "outlier",
+   "entries": 1
+  },
+  {
+   "name": "Pav Fitness",
+   "entries": 1
+  },
+  {
+   "name": "Peak Collaborative",
+   "entries": 1
+  },
+  {
+   "name": "Peak Performance Lifting",
+   "entries": 1
+  },
+  {
+   "name": "PowerReapers",
+   "entries": 1
+  },
+  {
+   "name": "Pragmatic Strength",
+   "entries": 1
+  },
+  {
+   "name": "Pryde Athletics & Physical Therapy",
+   "entries": 1
+  },
+  {
+   "name": "Pulse Barbell Club",
+   "entries": 1
+  },
+  {
+   "name": "RELENTLESS PURSUIT",
+   "entries": 1
+  },
+  {
+   "name": "RMV Strength training",
+   "entries": 1
+  },
+  {
+   "name": "Russo",
+   "entries": 1
+  },
+  {
+   "name": "Sincere",
+   "entries": 1
+  },
+  {
+   "name": "Skywalker",
+   "entries": 1
+  },
+  {
+   "name": "Slippery Rock University",
+   "entries": 1
+  },
+  {
+   "name": "SLU Powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "SST",
+   "entries": 1
+  },
+  {
+   "name": "Steelworks",
+   "entries": 1
+  },
+  {
+   "name": "Storm forged",
+   "entries": 1
+  },
+  {
+   "name": "strength initiative",
+   "entries": 1
+  },
+  {
+   "name": "Strong Babes",
+   "entries": 1
+  },
+  {
+   "name": "Sunsational",
+   "entries": 1
+  },
+  {
+   "name": "Sunset Gym",
+   "entries": 1
+  },
+  {
+   "name": "TCIMC",
+   "entries": 1
+  },
+  {
+   "name": "Team Challenge",
+   "entries": 1
+  },
+  {
+   "name": "Team Kane",
+   "entries": 1
+  },
+  {
+   "name": "Team Spruce",
+   "entries": 1
+  },
+  {
+   "name": "Team Swoll",
+   "entries": 1
+  },
+  {
+   "name": "The Gym Dunedin",
+   "entries": 1
+  },
+  {
+   "name": "The Resilient Strength",
+   "entries": 1
+  },
+  {
+   "name": "Titan Powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "TITUS",
+   "entries": 1
+  },
+  {
+   "name": "TKT",
+   "entries": 1
+  },
+  {
+   "name": "TPB Strength",
+   "entries": 1
+  },
+  {
+   "name": "Triple P",
+   "entries": 1
+  },
+  {
+   "name": "Trojan Barbell Club",
+   "entries": 1
+  },
+  {
+   "name": "TTH",
+   "entries": 1
+  },
+  {
+   "name": "Tulane Powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "UCI Powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "United States Air Force",
+   "entries": 1
+  },
+  {
+   "name": "University of Akron Powerlifting",
+   "entries": 1
+  },
+  {
+   "name": "University of Miami - U Iron Sports",
+   "entries": 1
+  },
+  {
+   "name": "Unstoppable Strength",
+   "entries": 1
+  },
+  {
+   "name": "Untamed",
+   "entries": 1
+  },
+  {
+   "name": "UTSA",
+   "entries": 1
+  },
+  {
+   "name": "West Virginia University",
+   "entries": 1
+  },
+  {
+   "name": "WNY S&C",
+   "entries": 1
+  },
+  {
+   "name": "Zealous Strength",
+   "entries": 1
+  }
+ ]
+}

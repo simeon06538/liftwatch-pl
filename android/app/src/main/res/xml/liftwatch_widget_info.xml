@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- keyguard lets the widget sit on the lock screen where Android allows it
+     (lock-screen widget hosts on tablets and older phones). On phones without
+     lock-screen widgets, the ongoing notification covers the lock screen. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/liftwatch_widget_description"
+    android:initialKeyguardLayout="@layout/liftwatch_widget"
+    android:initialLayout="@layout/liftwatch_widget"
+    android:minWidth="250dp"
+    android:minHeight="100dp"
+    android:previewLayout="@layout/liftwatch_widget"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard" />

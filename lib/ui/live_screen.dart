@@ -1,0 +1,400 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+
+import '../engine/lifting_order.dart';
+import '../models/card_rules.dart';
+import '../models/meet_models.dart';
+import 'app.dart';
+import 'format.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+class LiveScreen extends StatelessWidget {
+  const LiveScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MeetScope.of(context);
+    final meet = c.meet!;
+    final order = c.order;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
+      children: [
+        const MeetHeader(title: 'Live'),
+        if (meet.platforms.length > 1)
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final p in meet.platforms)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8, top: 6),
+                    child: ChoiceChip(
+                      label: Text(p.name),
+                      selected: p.id == c.platformId,
+                      onSelected: (_) => c.selectPlatform(p.id),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 10),
+        const _PlatformCard(),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: _UpNext(entry: order.onDeck, label: 'ON DECK', color: LW.yellow)),
+            const SizedBox(width: 12),
+            Expanded(child: _UpNext(entry: order.inTheHole, label: 'IN THE HOLE', color: const Color(0xFFFF9F43))),
+          ],
+        ),
+        SectionTitle('Watching · lifters out',
+            trailing: Text('${c.watchedLifters.length}', style: const TextStyle(color: LW.text3))),
+        const _WatchedStrip(),
+        if (c.isDemo) ...[
+          const SizedBox(height: 16),
+          const _DemoSpeed(),
+        ],
+      ],
+    );
+  }
+}
+
+/// The attempt on the platform: lifter, bar, clock, three lights and cards.
+class _PlatformCard extends StatefulWidget {
+  const _PlatformCard();
+
+  @override
+  State<_PlatformCard> createState() => _PlatformCardState();
+}
+
+class _PlatformCardState extends State<_PlatformCard> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      final p = MeetScope.read(context).platform;
+      if (mounted && p?.clockState == ClockState.started) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MeetScope.of(context);
+    final meet = c.meet!;
+    final platform = c.platform;
+    final entry = c.order.current;
+    if (platform == null || entry == null) {
+      return const Glass(
+        child: SizedBox(
+          height: 160,
+          child: Center(
+            child: Text('Waiting for the next lifter…', style: TextStyle(color: LW.text2)),
+          ),
+        ),
+      );
+    }
+    final lifter = entry.lifter;
+    final attempt = meet.attemptFor(entry.ref);
+    // Referee docs keep the last decision until the next attempt starts, so
+    // only show them for the attempt that is actually on the platform.
+    final live = platform.liveRefs.isNotEmpty && platform.current == entry.ref;
+    final refs = live ? platform.liveRefs : (attempt?.decisions ?? const <RefPosition, RefDecision>{});
+    final decided = refs.values.where((d) => d.decided).length;
+    final whites = refs.values.where((d) => d.good == true).length;
+    final allIn = decided == 3;
+    final good = whites >= 2;
+    final cards = <CardColor>{for (final d in refs.values) ...d.cards};
+    final watched = c.watched.contains(lifter.id);
+
+    return Glass(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      borderColor: allIn ? (good ? LW.white.withValues(alpha: 0.5) : LW.red.withValues(alpha: 0.6)) : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                onTap: () => openLifter(context, lifter),
+                child: LifterAvatar(lifter: lifter, size: 46, watched: watched),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => openLifter(context, lifter),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(lifter.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          TeamDot(team: lifter.team),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              [
+                                if (lifter.team.isNotEmpty) lifter.team,
+                                if (lifter.weightClass.isNotEmpty) '${lifter.weightClass} kg',
+                                lifter.equipment,
+                                'Lot ${lifter.lot}',
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: LW.text2, fontSize: 12.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              ClockRing(
+                remaining: platform.clockRemaining(DateTime.now()),
+                total: platform.clockLength,
+                running: platform.clockState == ClockState.started,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${entry.lift.label.toUpperCase()} · ATTEMPT ${entry.round}',
+                      style: const TextStyle(color: LW.accent2, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 1.3)),
+                  Text(
+                    entry.weight == null ? 'TBD' : fmtNum(entry.weight!),
+                    style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w900, height: 1.0, fontFeatures: LW.tabular),
+                  ).animate(key: ValueKey(entry.ref)).fadeIn(duration: 300.ms).slideX(begin: 0.08),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 6, bottom: 8),
+                child: Text(meet.unitLabel, style: const TextStyle(color: LW.text2, fontSize: 18, fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+          if (entry.weight != null)
+            BarLoading(weight: entry.weight!, barAndCollars: platform.barAndCollars, kg: meet.isKg),
+          const SizedBox(height: 12),
+          LightsRow(decisions: refs, size: 58),
+          const SizedBox(height: 8),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: allIn
+                ? _ResultBanner(key: ValueKey('${entry.ref}$good'), good: good, lift: entry.lift, cards: cards, jury: attempt?.juryOverride ?? false)
+                : Center(
+                    key: const ValueKey('wait'),
+                    child: Text(
+                      platform.clockState == ClockState.started
+                          ? 'Bar is loaded · clock running'
+                          : decided > 0
+                              ? 'Referees deciding…'
+                              : 'Waiting for the lifter',
+                      style: const TextStyle(color: LW.text2, fontSize: 13),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultBanner extends StatelessWidget {
+  const _ResultBanner({super.key, required this.good, required this.lift, required this.cards, required this.jury});
+  final bool good;
+  final Lift lift;
+  final Set<CardColor> cards;
+  final bool jury;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = good ? LW.white : LW.red;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: good ? 0.12 : 0.16),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        children: [
+          Text(good ? 'GOOD LIFT' : 'NO LIFT',
+              style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 20, letterSpacing: 2)),
+          if (jury)
+            const Text('Jury overturned the referees', style: TextStyle(color: LW.yellow, fontSize: 12)),
+          for (final card in cards)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CardChip(card: card, width: 10, height: 14),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text('${CardRules.colorName(card)}: ${CardRules.headline(lift, card)}',
+                        style: const TextStyle(color: LW.text, fontSize: 12.5)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ).animate().scale(begin: const Offset(0.94, 0.94), duration: 220.ms, curve: Curves.easeOutBack).fadeIn();
+  }
+}
+
+class _UpNext extends StatelessWidget {
+  const _UpNext({required this.entry, required this.label, required this.color});
+  final QueueEntry? entry;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MeetScope.of(context);
+    final e = entry;
+    return GestureDetector(
+      onTap: e == null ? null : () => openLifter(context, e.lifter),
+      child: Glass(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+            const SizedBox(height: 6),
+            Text(e?.lifter.name ?? '—',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+            const SizedBox(height: 2),
+            Text(
+              e == null ? '' : '${e.lift.short}${e.round} · ${e.weight == null ? 'TBD' : '${e.estimated ? '~' : ''}${fmtW(c.meet!, e.weight!)}'}',
+              style: const TextStyle(color: LW.text2, fontSize: 12.5, fontFeatures: LW.tabular),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WatchedStrip extends StatelessWidget {
+  const _WatchedStrip();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MeetScope.of(context);
+    final list = c.watchedLifters;
+    if (list.isEmpty) {
+      return const Glass(
+        child: Text('Star lifters in the Order tab to see how many lifters out they are.',
+            style: TextStyle(color: LW.text2)),
+      );
+    }
+    return SizedBox(
+      height: 132,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: list.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (context, i) {
+          final l = list[i];
+          final out = c.liftersOut(l);
+          final next = c.nextFor(l);
+          final est = c.orderFor(l.platformId).isEstimate(l.id);
+          return GestureDetector(
+            onTap: () => openLifter(context, l),
+            child: SizedBox(
+              width: 168,
+              child: Glass(
+                padding: const EdgeInsets.all(12),
+                tint: l.id == c.primaryId ? LW.accent : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        LifterAvatar(lifter: l, size: 26, watched: true),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(l.shortName,
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    OutBadge(out: out, estimated: est, big: true)
+                        .animate(key: ValueKey(out))
+                        .shimmer(duration: 700.ms, color: Colors.white24),
+                    const SizedBox(height: 6),
+                    Text(
+                      next == null
+                          ? 'Finished'
+                          : '${next.lift.short}${next.round} ${next.weight == null ? 'TBD' : fmtW(c.meet!, next.weight!)}'
+                              '${out != null && out > 0 ? ' · ~${LiftingOrder.estimateWait(out).inMinutes}m' : ''}',
+                      style: const TextStyle(color: LW.text2, fontSize: 12, fontFeatures: LW.tabular),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DemoSpeed extends StatelessWidget {
+  const _DemoSpeed();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MeetScope.of(context);
+    final speed = c.demoFeed?.sim.speed ?? 1;
+    return Glass(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Simulation speed', style: TextStyle(color: LW.text2, fontSize: 12)),
+          Row(
+            children: [
+              Expanded(
+                child: Slider(
+                  value: speed,
+                  min: 0.25,
+                  max: 4,
+                  divisions: 15,
+                  label: '${speed.toStringAsFixed(2)}×',
+                  onChanged: c.setDemoSpeed,
+                ),
+              ),
+              Text('${speed.toStringAsFixed(2)}×', style: const TextStyle(fontFeatures: LW.tabular)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
