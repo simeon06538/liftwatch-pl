@@ -55,8 +55,26 @@ flutter build web --release
 node tool/serve_web.mjs 8790
 ```
 
-Then open `http://localhost:8790/?demo=1` (offline demo) or
-`http://localhost:8790/?meet=<liftingcast meet id>`.
+Then open one of:
+
+- `http://localhost:8790/?demo=1`: offline demo meet with fictional lifters
+- `http://localhost:8790/?replay=mruu3pp3amjo`: **replay of the 2026 USA Powerlifting
+  Collegiate Cup Series – Lafayette (LA-2026-07)** built from its real LiftingCast data
+  (88 lifters, 789 attempts, 2 platforms). Add `&from=deadlift` to start at the
+  deadlifts and `&speed=2` to run faster
+- `http://localhost:8790/?meet=<liftingcast meet id>`: follow a meet live
+
+## Replays
+
+Any finished LiftingCast meet can be replayed (replay button in the meet list;
+the UL Lafayette Collegiate Cup has its own card). `lib/state/replay_feed.dart`
+starts from the real openers. On each platform the next lifter is whoever the
+lifting-order engine says is up; their real weight, referee decisions, cards and
+result are revealed, then their real next attempt is declared. Scorer-PC
+timestamps are not used (this meet has 58 results stamped 2024). Checked
+against the meet's real timestamps, the replayed order matched on both
+platforms except one adjacent pair each. The watchlist starts on a UL
+Lafayette lifter and the two rivals who finished closest to them.
 
 - **Android:** `flutter build apk --debug`. Add the **LiftWatch** widget from the
   widget picker. The ongoing notification appears once you pick "My lifter".

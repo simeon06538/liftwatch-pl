@@ -54,7 +54,7 @@ class LiveScreen extends StatelessWidget {
         SectionTitle('Watching · lifters out',
             trailing: Text('${c.watchedLifters.length}', style: const TextStyle(color: LW.text3))),
         const _WatchedStrip(),
-        if (c.isDemo) ...[
+        if (c.speed != null) ...[
           const SizedBox(height: 16),
           const _DemoSpeed(),
         ],
@@ -371,13 +371,29 @@ class _DemoSpeed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MeetScope.of(context);
-    final speed = c.demoFeed?.sim.speed ?? 1;
+    final speed = c.speed ?? 1;
+    final replay = c.replayFeed;
     return Glass(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Simulation speed', style: TextStyle(color: LW.text2, fontSize: 12)),
+          Text(replay == null ? 'Simulation speed' : 'Replay speed',
+              style: const TextStyle(color: LW.text2, fontSize: 12)),
+          if (replay != null) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: replay.totalAttempts == 0 ? 0 : replay.revealedAttempts / replay.totalAttempts,
+                minHeight: 6,
+                backgroundColor: const Color(0x22FFFFFF),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text('${replay.revealedAttempts} of ${replay.totalAttempts} real attempts replayed',
+                style: const TextStyle(color: LW.text3, fontSize: 11.5)),
+          ],
           Row(
             children: [
               Expanded(
@@ -387,7 +403,7 @@ class _DemoSpeed extends StatelessWidget {
                   max: 4,
                   divisions: 15,
                   label: '${speed.toStringAsFixed(2)}×',
-                  onChanged: c.setDemoSpeed,
+                  onChanged: c.setSpeed,
                 ),
               ),
               Text('${speed.toStringAsFixed(2)}×', style: const TextStyle(fontFeatures: LW.tabular)),

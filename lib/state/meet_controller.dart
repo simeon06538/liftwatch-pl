@@ -10,6 +10,7 @@ import '../engine/lifting_order.dart';
 import '../engine/scoring.dart';
 import '../models/meet_models.dart';
 import 'meet_feed.dart';
+import 'replay_feed.dart';
 
 /// Something worth a toast: an attempt result or a watched lifter moving up.
 sealed class MeetEvent {
@@ -67,7 +68,14 @@ class MeetController extends ChangeNotifier {
   Stream<MeetEvent> get events => _events.stream;
   String get status => _feed?.status ?? '';
   bool get isDemo => meet?.source == MeetSource.demo;
-  DemoFeed? get demoFeed => _feed is DemoFeed ? _feed as DemoFeed : null;
+  bool get isReplay => meet?.source == MeetSource.replay;
+  ReplayFeed? get replayFeed => _feed is ReplayFeed ? _feed as ReplayFeed : null;
+
+  /// Pace of the simulation or replay; null for live meets.
+  double? get speed => _feed is SpeedControl ? (_feed as SpeedControl).speed : null;
+
+  /// QT meet explicitly chosen by the user (null = use the meet's suggestion).
+  bool _qtChosen = false;
 
   Future<void> init() async {
     _prefs ??= await SharedPreferences.getInstance();
@@ -76,6 +84,7 @@ class MeetController extends ChangeNotifier {
       p.getString('qt.meet') ?? qtTarget.meet,
       p.getString('qt.category') ?? '',
     );
+    _qtChosen = p.getString('qt.meet') != null;
     lockScreenEnabled = p.getBool('lockscreen.enabled') ?? true;
     try {
       final csv = await rootBundle.loadString('assets/usapl_qt_snapshot.csv');
@@ -95,6 +104,12 @@ class MeetController extends ChangeNotifier {
   Future<void> openLiftingCast(String meetId) =>
       _open(LiftingCastFeed(meetId), meetId);
 
+  /// Replays a finished LiftingCast meet from its real attempts.
+  Future<void> openReplay(String meetId, {Lift? startAt, double speed = 1.0}) {
+    final feed = ReplayFeed(meetId, startAt: startAt, speed: speed);
+    return _open(feed, feed.stateId);
+  }
+
   Future<void> _open(MeetFeed feed, String id) async {
     await _sub?.cancel();
     _feed?.dispose();
@@ -110,6 +125,13 @@ class MeetController extends ChangeNotifier {
     _sub = feed.states.listen(_onState);
     try {
       await feed.start();
+      if (watched.isEmpty && feed.suggestedWatch.isNotEmpty) {
+        watched = feed.suggestedWatch.toSet();
+        primaryId = feed.suggestedWatch.first;
+      }
+      if (!_qtChosen && feed.suggestedQtMeet != null) {
+        qtTarget = QtTarget(feed.suggestedQtMeet!, '');
+      }
       final first = feed.current;
       if (first != null && meet == null) _onState(first);
       await _prefs?.setString('lastMeet', id);
@@ -254,9 +276,6 @@ class MeetController extends ChangeNotifier {
     if (saved != null) {
       watched = saved.toSet();
       primaryId = p?.getString('primary.$meetId');
-    } else if (meetId == DemoMeetSimulator.meetId) {
-      watched = {DemoMeetSimulator.myLifterId, ...DemoMeetSimulator.rivalIds};
-      primaryId = DemoMeetSimulator.myLifterId;
     } else {
       watched = {};
       primaryId = null;
@@ -278,6 +297,7 @@ class MeetController extends ChangeNotifier {
 
   Future<void> setQtTarget(QtTarget t) async {
     qtTarget = t;
+    _qtChosen = true;
     await _prefs?.setString('qt.meet', t.meet);
     await _prefs?.setString('qt.category', t.category);
     notifyListeners();
@@ -300,10 +320,10 @@ class MeetController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setDemoSpeed(double speed) {
-    final f = demoFeed;
-    if (f == null) return;
-    f.sim.speed = speed;
+  void setSpeed(double speed) {
+    final f = _feed;
+    if (f is! SpeedControl) return;
+    (f as SpeedControl).speed = speed;
     notifyListeners();
   }
 

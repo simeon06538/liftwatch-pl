@@ -13,11 +13,24 @@ abstract class MeetFeed {
   /// Short connection status for the header ("Live", "Reconnecting…").
   String get status;
   bool get isLive;
+
+  /// Lifter ids to watch when the user has no saved watchlist (first = my lifter).
+  List<String> get suggestedWatch => const [];
+
+  /// QT meet that fits this meet, used until the user picks one.
+  String? get suggestedQtMeet => null;
+
   Future<void> start();
   void dispose();
 }
 
-class DemoFeed implements MeetFeed {
+/// Feeds whose pace can be changed (simulation and replays).
+abstract class SpeedControl {
+  double get speed;
+  set speed(double v);
+}
+
+class DemoFeed implements MeetFeed, SpeedControl {
   DemoFeed({double speed = 1.0}) : sim = DemoMeetSimulator(speed: speed);
 
   final DemoMeetSimulator sim;
@@ -30,6 +43,15 @@ class DemoFeed implements MeetFeed {
   String get status => 'Simulated';
   @override
   bool get isLive => true;
+  @override
+  List<String> get suggestedWatch =>
+      [DemoMeetSimulator.myLifterId, ...DemoMeetSimulator.rivalIds];
+  @override
+  String? get suggestedQtMeet => null;
+  @override
+  double get speed => sim.speed;
+  @override
+  set speed(double v) => sim.speed = v;
 
   @override
   Future<void> start() async => sim.start();
@@ -61,6 +83,10 @@ class LiftingCastFeed implements MeetFeed {
   String get status => _status;
   @override
   bool get isLive => _status == 'Live';
+  @override
+  List<String> get suggestedWatch => const [];
+  @override
+  String? get suggestedQtMeet => null;
 
   @override
   Future<void> start() async {

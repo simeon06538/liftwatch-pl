@@ -279,7 +279,7 @@ class PlatformState {
   }
 }
 
-enum MeetSource { demo, liftingCast }
+enum MeetSource { demo, liftingCast, replay }
 
 class MeetState {
   const MeetState({

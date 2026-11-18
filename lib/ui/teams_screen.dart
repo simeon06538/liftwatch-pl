@@ -100,7 +100,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
             ),
           const Padding(
             padding: EdgeInsets.only(top: 6, left: 4),
-            child: Text('Points by place in each class: 12-9-8-7-6-5-4-3-2-1.',
+            child: Text('Live standings: points by current place in each class (12-9-8-7-6-5-4-3-2-1), using totals so far.',
                 style: TextStyle(color: LW.text3, fontSize: 11.5)),
           ),
         ] else

@@ -259,7 +259,12 @@ class MeetHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MeetScope.of(context);
     final meet = c.meet;
-    final live = c.status == 'Live' || c.status == 'Simulated';
+    final live = c.status == 'Live' || c.status == 'Simulated' || c.status == 'Replaying';
+    final label = switch (c.meet?.source) {
+      MeetSource.demo => 'DEMO · SIMULATED',
+      MeetSource.replay => c.status == 'Finished' ? 'REPLAY · FINISHED' : 'REPLAY · REAL LIFTINGCAST DATA',
+      _ => 'LIFTINGCAST · ${c.status.toUpperCase()}',
+    };
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 6, 0, 4),
       child: Row(
@@ -275,14 +280,14 @@ class MeetHeader extends StatelessWidget {
                       height: 8,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: live ? (c.isDemo ? LW.accent2 : LW.red) : LW.yellow,
+                        color: live ? (c.isDemo ? LW.accent2 : c.isReplay ? LW.accent : LW.red) : LW.yellow,
                       ),
                     )
                         .animate(onPlay: (a) => a.repeat(reverse: true))
                         .fade(begin: 1, end: 0.25, duration: 900.ms),
                     const SizedBox(width: 6),
                     Text(
-                      c.isDemo ? 'DEMO · SIMULATED' : 'LIFTINGCAST · ${c.status.toUpperCase()}',
+                      label,
                       style: const TextStyle(color: LW.text2, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2),
                     ),
                   ],

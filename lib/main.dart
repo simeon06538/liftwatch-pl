@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'lockscreen/widget_bridge.dart';
+import 'models/meet_models.dart';
 import 'state/meet_controller.dart';
 import 'ui/app.dart';
 
@@ -16,6 +17,10 @@ Future<void> main() async {
   final q = Uri.base.queryParameters;
   if (q['demo'] == '1') {
     unawaited(controller.openDemo(speed: double.tryParse(q['speed'] ?? '') ?? 1.0));
+  } else if (q['replay'] != null) {
+    final from = Lift.values.where((l) => l.name == q['from']).firstOrNull;
+    unawaited(controller.openReplay(q['replay']!,
+        startAt: from, speed: double.tryParse(q['speed'] ?? '') ?? 1.0));
   } else if (q['meet'] != null) {
     unawaited(controller.openLiftingCast(q['meet']!));
   }

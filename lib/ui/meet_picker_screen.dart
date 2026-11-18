@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../data/liftingcast_client.dart';
+import '../state/replay_feed.dart';
 import 'app.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -80,6 +81,31 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                           ),
                         ),
                         const Icon(Icons.chevron_right_rounded),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: c.loading ? null : () => c.openReplay(ReplayFeed.lafayetteCollegiateCup),
+                  child: Glass(
+                    tint: LW.good,
+                    child: const Row(
+                      children: [
+                        Icon(Icons.replay_circle_filled_rounded, size: 40, color: LW.good),
+                        SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Replay: UL Lafayette Collegiate Cup 2026',
+                                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                              Text('USAPL LA-2026-07 · Nov 14 · real LiftingCast attempts, lights and cards',
+                                  style: TextStyle(color: LW.text2, fontSize: 12.5)),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded),
                       ],
                     ),
                   ),
@@ -170,6 +196,13 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                                           ],
                                         ),
                                       ),
+                                      if (m.date != null &&
+                                          m.date!.isBefore(DateTime(today.year, today.month, today.day)))
+                                        IconButton(
+                                          tooltip: 'Replay this meet',
+                                          icon: const Icon(Icons.replay_rounded, color: LW.text2),
+                                          onPressed: loading || c.loading ? null : () => c.openReplay(m.id),
+                                        ),
                                       const Icon(Icons.chevron_right_rounded, color: LW.text3),
                                     ],
                                   ),
