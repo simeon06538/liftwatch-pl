@@ -114,17 +114,43 @@ class Scoring {
   /// DOTS score (bodyweight-adjusted total).
   static double dots(double totalKg, double? bodyweightKg, String gender) {
     if (totalKg <= 0 || bodyweightKg == null || bodyweightKg <= 0) return 0;
+    return totalKg * 500 / _dotsDenominator(bodyweightKg, gender);
+  }
+
+  /// Total (kg) that scores exactly [score] DOTS at [bodyweightKg].
+  static double totalForDots(double score, double bodyweightKg, String gender) =>
+      score * _dotsDenominator(bodyweightKg, gender) / 500;
+
+  static double _dotsDenominator(double bodyweightKg, String gender) {
     final male = gender.toUpperCase().startsWith('M');
     final bw = bodyweightKg.clamp(40.0, male ? 210.0 : 150.0);
     final c = male
         ? const [-0.0000010930, 0.0007391293, -0.1918759221, 24.0900756, -307.75076]
         : const [-0.0000010706, 0.0005158568, -0.1126655495, 13.6175032, -57.96288];
-    final denom = c[0] * math.pow(bw, 4) +
+    return c[0] * math.pow(bw, 4) +
         c[1] * math.pow(bw, 3) +
         c[2] * math.pow(bw, 2) +
         c[3] * bw +
         c[4];
-    return totalKg * 500 / denom;
+  }
+
+  /// DOTS for a total in the meet's units.
+  static double dotsIn(MeetState meet, Lifter l, double total) => dots(
+        meet.toKg(total),
+        l.bodyweight == null ? null : meet.toKg(l.bodyweight!),
+        l.gender,
+      );
+
+  /// Smallest loadable total (meet units) that scores more than [score] DOTS.
+  static double totalToOutscore(MeetState meet, Lifter l, double score) {
+    final step = meet.isKg ? 2.5 : 5.0;
+    if (l.bodyweight == null || score <= 0) return step;
+    final kg = totalForDots(score, meet.toKg(l.bodyweight!), l.gender);
+    var t = roundUp(meet.isKg ? kg : kg * 2.20462, kg: meet.isKg);
+    while (dotsIn(meet, l, t) <= score) {
+      t += step;
+    }
+    return t;
   }
 
   static String groupKey(Lifter l) =>

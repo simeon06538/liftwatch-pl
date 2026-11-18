@@ -7,6 +7,7 @@ import '../engine/lifting_order.dart';
 import '../models/card_rules.dart';
 import '../models/meet_models.dart';
 import 'app.dart';
+import 'compare_sheet.dart';
 import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -165,6 +166,12 @@ class _PlatformCardState extends State<_PlatformCard> {
                   ),
                 ),
               ),
+              if (c.primaryId != null && c.primaryId != lifter.id)
+                IconButton(
+                  tooltip: 'Compare with my lifter',
+                  icon: const Icon(Icons.compare_arrows_rounded, color: LW.accent2),
+                  onPressed: () => showCompareSheet(context, meId: c.primaryId, themId: lifter.id),
+                ),
               ClockRing(
                 remaining: platform.clockRemaining(DateTime.now()),
                 total: platform.clockLength,

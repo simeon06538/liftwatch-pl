@@ -2,11 +2,13 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../data/openpowerlifting_client.dart';
+import '../engine/forecast.dart';
 import '../engine/scoring.dart';
 import '../models/card_rules.dart';
 import '../models/meet_models.dart';
 import '../state/meet_controller.dart';
 import 'app.dart';
+import 'compare_sheet.dart';
 import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -97,6 +99,19 @@ class _LifterSheet extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => c.primaryId == null || c.primaryId == l.id
+                  ? showCompareSheet(context, meId: l.id)
+                  : showCompareSheet(context, meId: c.primaryId, themId: l.id),
+              icon: const Icon(Icons.compare_arrows_rounded),
+              label: Text(c.primaryId == null || c.primaryId == l.id
+                  ? 'Compare head to head'
+                  : 'Compare with ${c.primary?.shortName ?? 'my lifter'}'),
+            ),
+          ),
           const SectionTitle('Attempts'),
           for (final lift in Lift.values)
             Padding(
@@ -168,6 +183,7 @@ class _LifterSheet extends StatelessWidget {
               ],
             ),
           ),
+          _ForecastPanel(lifter: l),
           if (qt != null) ...[
             const SectionTitle('Qualifying total'),
             Glass(
@@ -185,6 +201,51 @@ class _LifterSheet extends StatelessWidget {
           const SectionTitle('OpenPowerlifting'),
           _OplSection(lifter: l),
         ],
+      ),
+    );
+  }
+}
+
+/// Forecast total, range, bomb risk and Best Lifter chance.
+class _ForecastPanel extends StatelessWidget {
+  const _ForecastPanel({required this.lifter});
+  final Lifter lifter;
+
+  @override
+  Widget build(BuildContext context) {
+    final meet = MeetScope.of(context).meet!;
+    final f = Forecast.of(meet);
+    final fc = f.lifter(lifter);
+    if (!fc.hasData || fc.finished) return const SizedBox.shrink();
+    final step = meet.isKg ? 2.5 : 5.0;
+    final expected = (fc.expected / step).round() * step;
+    final race = f.race(f.filterFor(lifter));
+    final e = race.entryFor(lifter.id);
+    String pct(double p) => p > 0 && p < 0.01 ? '<1%' : '${(p * 100).round()}%';
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Glass(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _Num('Forecast', fmtW(meet, expected)),
+                _Num('Range', '${fmtNum(fc.floor)}–${fmtNum(fc.ceiling)}'),
+                _Num('Bomb risk', pct(fc.bombChance)),
+              ],
+            ),
+            if (e != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Best Lifter (${race.filter.title}): ${e.status.alive ? '${pct(e.winChance)} to win' : 'out of reach'} · '
+                'forecast ${fc.expectedScore.toStringAsFixed(1)} DOTS',
+                style: const TextStyle(color: LW.text2, fontSize: 12.5),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

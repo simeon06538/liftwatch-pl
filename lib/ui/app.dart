@@ -18,6 +18,7 @@ import 'lock_preview_screen.dart';
 import 'meet_picker_screen.dart';
 import 'order_screen.dart';
 import 'qt_screen.dart';
+import 'race_screen.dart';
 import 'rules_sheet.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
@@ -105,7 +106,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  late int _tab = widget.initialTab.clamp(0, 4);
+  late int _tab = widget.initialTab.clamp(0, 5);
   StreamSubscription<MeetEvent>? _sub;
   final _confetti = ConfettiController(duration: const Duration(milliseconds: 1600));
 
@@ -179,7 +180,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final screens = const [LiveScreen(), OrderScreen(), WatchScreen(), TeamsScreen(), QtScreen()];
+    final screens = const [LiveScreen(), OrderScreen(), WatchScreen(), RaceScreen(), TeamsScreen(), QtScreen()];
     return Scaffold(
       extendBody: true,
       body: Stack(
@@ -217,17 +218,18 @@ class _AppShellState extends State<AppShell> {
               child: GNav(
                 selectedIndex: _tab,
                 onTabChange: (i) => setState(() => _tab = i),
-                gap: 6,
+                gap: 5,
                 iconSize: 21,
                 color: LW.text2,
                 activeColor: LW.text,
                 tabBackgroundColor: LW.accent.withValues(alpha: 0.22),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: LW.text),
                 tabs: const [
                   GButton(icon: Icons.sensors_rounded, text: 'Live'),
                   GButton(icon: Icons.format_list_numbered_rounded, text: 'Order'),
                   GButton(icon: Icons.visibility_rounded, text: 'Watch'),
+                  GButton(icon: Icons.military_tech_rounded, text: 'Best'),
                   GButton(icon: Icons.groups_rounded, text: 'Teams'),
                   GButton(icon: Icons.emoji_events_rounded, text: 'QTs'),
                 ],
@@ -286,9 +288,13 @@ class MeetHeader extends StatelessWidget {
                         .animate(onPlay: (a) => a.repeat(reverse: true))
                         .fade(begin: 1, end: 0.25, duration: 900.ms),
                     const SizedBox(width: 6),
-                    Text(
-                      label,
-                      style: const TextStyle(color: LW.text2, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: LW.text2, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+                      ),
                     ),
                   ],
                 ),

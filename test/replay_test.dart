@@ -66,6 +66,31 @@ void main() {
     r.dispose();
   });
 
+  test('a result with no weight (a pass) does not stall the replay', () {
+    final full = _full();
+    final a = full.lifter('a')!;
+    // The scorer marked a's opener "bad" without a weight; 2nd and 3rd were lifted.
+    final passed = a.copyWith(attempts: {
+      ...a.attempts,
+      Lift.squat: const [
+        Attempt(lift: Lift.squat, number: 1, result: LiftResult.bad),
+        Attempt(lift: Lift.squat, number: 2, weight: 210, result: LiftResult.good, decisions: _good),
+        Attempt(lift: Lift.squat, number: 3, weight: 220, result: LiftResult.good, decisions: _good),
+      ],
+    });
+    final meet = MeetState(
+      id: full.id, name: full.name, source: full.source, platforms: full.platforms,
+      lifters: {...full.lifters, 'a': passed},
+    );
+    final r = ReplayFeed('mx')..load(meet);
+    expect(r.totalAttempts, 26); // the pass is not a lift
+    expect(r.current!.lifter('a')!.attempt(Lift.squat, 2)!.weight, 210);
+    while (r.step(_p)) {}
+    expect(r.revealedAttempts, 26);
+    expect(Scoring.best(r.current!.lifter('a')!, Lift.squat), 220);
+    r.dispose();
+  });
+
   test('startAt shows earlier lifts as done and suggests a UL Lafayette lifter', () {
     final r = ReplayFeed('mx', startAt: Lift.deadlift)..load(_full());
     final s = r.current!;

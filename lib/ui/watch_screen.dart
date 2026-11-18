@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
+import '../engine/forecast.dart';
 import '../engine/lifting_order.dart';
 import '../engine/scoring.dart';
 import '../models/meet_models.dart';
 import '../state/meet_controller.dart';
 import 'app.dart';
+import 'compare_sheet.dart';
 import 'format.dart';
 import 'lock_preview_screen.dart';
 import 'theme.dart';
@@ -39,8 +41,18 @@ class WatchScreen extends StatelessWidget {
               ],
             ),
           )
-        else
+        else ...[
           _PrimaryCard(lifter: me),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 52,
+            child: FilledButton.icon(
+              onPressed: () => showCompareSheet(context, meId: me.id),
+              icon: const Icon(Icons.compare_arrows_rounded),
+              label: const Text('Compare head to head', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            ),
+          ),
+        ],
         SectionTitle('Rivals · total needed to beat them',
             trailing: TextButton.icon(
               onPressed: () => _pickLifters(context),
@@ -166,6 +178,8 @@ class _PrimaryCard extends StatelessWidget {
                     '${fmtNum(Scoring.best(lifter, Lift.squat))}/${fmtNum(Scoring.best(lifter, Lift.bench))}/${fmtNum(Scoring.best(lifter, Lift.deadlift))}'),
               ],
             ),
+            const SizedBox(height: 12),
+            _BestLifterLine(lifter: lifter),
             if (qt != null) ...[
               const SizedBox(height: 14),
               _QtProgress(lifter: lifter, need: qt, meetName: c.qtTarget.meet, category: c.qtCategoryFor(lifter)),
@@ -192,6 +206,40 @@ class _Stat extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// "Best Lifter (Men): 14% · #3 · forecast 402.1 DOTS".
+class _BestLifterLine extends StatelessWidget {
+  const _BestLifterLine({required this.lifter});
+  final Lifter lifter;
+
+  @override
+  Widget build(BuildContext context) {
+    final meet = MeetScope.of(context).meet!;
+    final f = Forecast.of(meet);
+    final race = f.race(f.filterFor(lifter));
+    final e = race.entryFor(lifter.id);
+    if (e == null) return const SizedBox.shrink();
+    final rank = race.entries.indexOf(e) + 1;
+    final pct = e.winChance >= 0.995
+        ? '100%'
+        : e.winChance > 0 && e.winChance < 0.01
+            ? '<1%'
+            : '${(e.winChance * 100).round()}%';
+    return Row(
+      children: [
+        const Icon(Icons.military_tech_rounded, size: 18, color: LW.accent2),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'Best Lifter (${race.filter.title}): ${e.status.alive ? '$pct · #$rank' : 'out of reach'} · '
+            'forecast ${e.forecast.expectedScore.toStringAsFixed(1)} DOTS',
+            style: const TextStyle(color: LW.text2, fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _QtProgress extends StatelessWidget {
@@ -302,6 +350,12 @@ class _RivalTile extends StatelessWidget {
                     ),
                   ),
                   OutBadge(out: out, estimated: c.orderFor(r.platformId).isEstimate(r.id)),
+                  IconButton(
+                    tooltip: 'Compare head to head',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.compare_arrows_rounded, color: LW.accent2),
+                    onPressed: () => showCompareSheet(context, meId: c.primaryId, themId: r.id),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),

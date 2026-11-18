@@ -61,16 +61,26 @@ class ReplayFeed implements MeetFeed, SpeedControl {
   @override
   set speed(double v) => _speed = v.clamp(0.25, 8.0);
 
-  /// Total attempts with a real result, and how many are revealed so far.
+  /// Attempts actually lifted (a result with a weight), and how many are
+  /// revealed so far.
   int get totalAttempts => _countReal();
   int get revealedAttempts =>
-      _work.values.expand((m) => m.values).expand((l) => l).where((a) => a.done).length;
+      _work.values.expand((m) => m.values).expand((l) => l).where((a) => a.done && a.declared).length;
 
   @override
   Future<void> start() async {
     final (docs, _) = await _client.loadMeet(meetId);
     _client.close();
-    load(LiftingCastMapper.map(meetId, docs));
+    final full = LiftingCastMapper.map(meetId, docs);
+    final lifted = full.lifters.values
+        .expand((l) => l.attempts.values.expand((a) => a))
+        .any((a) => a.done && a.declared);
+    if (!lifted) {
+      _status = 'Nothing to replay';
+      throw LiftingCastException(
+          '"${full.name}" has no lifted attempts on LiftingCast yet, so there is nothing to replay. Open it to follow it live.');
+    }
+    load(full);
     var delay = 500;
     for (final p in _full.platforms) {
       _schedule(p.id, () => _pick(p.id), Duration(milliseconds: delay));
@@ -83,13 +93,10 @@ class ReplayFeed implements MeetFeed, SpeedControl {
     _full = full;
     _work.clear();
     for (final l in full.lifters.values) {
-      _work[l.id] = {
-        for (final lift in Lift.values)
-          lift: [
-            if (_real(l.id, lift, 1)?.declared ?? false)
-              Attempt(lift: lift, number: 1, weight: _real(l.id, lift, 1)!.weight),
-          ],
-      };
+      _work[l.id] = {for (final lift in Lift.values) lift: <Attempt>[]};
+      for (final lift in Lift.values) {
+        _declareNext(l.id, lift, 1);
+      }
     }
     if (startAt != null) _preReveal(startAt!);
     for (final p in full.platforms) {
@@ -116,7 +123,7 @@ class ReplayFeed implements MeetFeed, SpeedControl {
 
   int _countReal() => _full.lifters.values
       .expand((l) => l.attempts.values.expand((a) => a))
-      .where((a) => a.number <= 3 && a.done)
+      .where((a) => a.number <= 3 && a.done && a.declared)
       .length;
 
   /// Next attempt the engine puts on this platform that really happened.
@@ -135,11 +142,31 @@ class ReplayFeed implements MeetFeed, SpeedControl {
     final list = _work[e.lifter.id]![e.lift]!;
     list.removeWhere((a) => a.number == e.round);
     list.add(real);
-    final next = _real(e.lifter.id, e.lift, e.round + 1);
-    if (e.round < 3 && next != null && next.declared && !list.any((a) => a.number == e.round + 1)) {
-      list.add(Attempt(lift: e.lift, number: e.round + 1, weight: next.weight));
+    // Earlier results with no weight (passes) are filled in now.
+    for (var k = 1; k < e.round; k++) {
+      final pass = _real(e.lifter.id, e.lift, k);
+      if (pass != null && pass.done && !pass.declared && !list.any((a) => a.number == k)) list.add(pass);
     }
     list.sort((a, b) => a.number.compareTo(b.number));
+    if (e.round < 3) _declareNext(e.lifter.id, e.lift, e.round + 1);
+  }
+
+  /// Declares the lifter's next real attempt on [lift], from attempt [n] on.
+  /// A result with no weight (a pass or scratch) is not a lift: it is
+  /// skipped here and filled in once a later attempt is revealed.
+  void _declareNext(String lifterId, Lift lift, int n) {
+    final list = _work[lifterId]![lift]!;
+    for (var k = n; k <= 3; k++) {
+      final real = _real(lifterId, lift, k);
+      if (real == null || list.any((a) => a.number == k)) return;
+      if (real.declared) {
+        list
+          ..add(Attempt(lift: lift, number: k, weight: real.weight))
+          ..sort((a, b) => a.number.compareTo(b.number));
+        return;
+      }
+      if (!real.done) return;
+    }
   }
 
   void _preReveal(Lift startAt) {
