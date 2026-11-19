@@ -9,6 +9,7 @@ import '../models/meet_models.dart';
 import 'app.dart';
 import 'compare_sheet.dart';
 import 'format.dart';
+import 'roster_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -24,6 +25,12 @@ class LiveScreen extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
       children: [
         const MeetHeader(title: 'Live'),
+        const PreMeetBanner(),
+        if (meet.note.isNotEmpty && meet.source == MeetSource.replay)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+            child: Text(meet.note, style: const TextStyle(color: LW.text3, fontSize: 11.5)),
+          ),
         if (meet.platforms.length > 1)
           SizedBox(
             height: 44,
@@ -151,9 +158,10 @@ class _PlatformCardState extends State<_PlatformCard> {
                             child: Text(
                               [
                                 if (lifter.team.isNotEmpty) lifter.team,
-                                if (lifter.weightClass.isNotEmpty) '${lifter.weightClass} kg',
+                                if (lifter.weightClass.isNotEmpty)
+                                  RegExp(r'^\d').hasMatch(lifter.weightClass) ? '${lifter.weightClass} kg' : lifter.weightClass,
                                 lifter.equipment,
-                                'Lot ${lifter.lot}',
+                                if (lifter.lot > 0) 'Lot ${lifter.lot}',
                               ].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -186,10 +194,10 @@ class _PlatformCardState extends State<_PlatformCard> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${entry.lift.label.toUpperCase()} · ATTEMPT ${entry.round}',
+                  Text('${entry.lift.label.toUpperCase()} · ATTEMPT ${entry.round}${entry.estimated && entry.weight != null ? ' · ESTIMATE' : ''}',
                       style: const TextStyle(color: LW.accent2, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 1.3)),
                   Text(
-                    entry.weight == null ? 'TBD' : fmtNum(entry.weight!),
+                    entry.weight == null ? 'TBD' : '${entry.estimated ? '~' : ''}${fmtNum(entry.weight!)}',
                     style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w900, height: 1.0, fontFeatures: LW.tabular),
                   ).animate(key: ValueKey(entry.ref)).fadeIn(duration: 300.ms).slideX(begin: 0.08),
                 ],
@@ -319,7 +327,7 @@ class _WatchedStrip extends StatelessWidget {
       );
     }
     return SizedBox(
-      height: 132,
+      height: 140,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: list.length,
@@ -350,15 +358,22 @@ class _WatchedStrip extends StatelessWidget {
                       ],
                     ),
                     const Spacer(),
-                    OutBadge(out: out, estimated: est, big: true)
-                        .animate(key: ValueKey(out))
-                        .shimmer(duration: 700.ms, color: Colors.white24),
+                    // "~118 OUT" before a meet starts: shrink rather than overflow.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: OutBadge(out: out, estimated: est, big: true)
+                          .animate(key: ValueKey(out))
+                          .shimmer(duration: 700.ms, color: Colors.white24),
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       next == null
                           ? 'Finished'
                           : '${next.lift.short}${next.round} ${next.weight == null ? 'TBD' : fmtW(c.meet!, next.weight!)}'
                               '${out != null && out > 0 ? ' · ~${LiftingOrder.estimateWait(out).inMinutes}m' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: LW.text2, fontSize: 12, fontFeatures: LW.tabular),
                     ),
                   ],

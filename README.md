@@ -14,16 +14,29 @@ and [docs/liftwatch-planning-session.png](docs/liftwatch-planning-session.png).
 | Tab | What it shows |
 |---|---|
 | **Live** | Lifter on the platform, bar weight and plate loading, clock, left / head / right lights with cards and the reason ("Red card: Depth"), jury overrides, on deck / in the hole, and "N out" for every watched lifter |
-| **Order** | Full lifting order (weight → lot, round by round, flight by flight) with lifters-out positions, plus a scoreboard of every attempt, totals, places and DOTS |
+| **Order** | Full lifting order (weight → lot, round by round, flight by flight) with lifters-out positions, plus a scoreboard of every attempt, totals, places and Best Lifter points |
 | **Watch** | Your lifter (lifters out, next attempt, wait estimate, QT progress, Best Lifter chance) and rivals: the deadlift (or bench + deadlift) needed to pass each one. Ties go to the lighter lifter |
-| **Best** | Best Lifter race by DOTS: each lifter's forecast, range (banked → every attempt good), win chance and status (clinched / leading / in the running / long shot / out of reach), plus the total each contender needs to pass the favourite. Split by gender, and by raw / equipped when a meet has both |
+| **Best** | Best Lifter race by the meet's formula (DOTS, IPF GL points, or % of world record for the Sheffield): each lifter's forecast, range (banked → every attempt good), win chance and status (clinched / leading / in the running / long shot / out of reach), plus the total each contender needs to pass the favourite. Split by gender, and by raw / equipped when a meet has both |
 | **Teams** | Team points in the meet (12-9-8-…), and a directory of 293 teams seen on LiftingCast (LSU Powerlifting, Team Challenge, Flexx Training Systems, …) |
 | **QTs** | USAPL 2027 Nationals (open / junior / teen / youth / masters, raw and equipped), Collegiate Nationals (team-roster and independent), High School, Regionals, Bench & special nationals. Powerlifting America Age Division, Collegiate and Bench Nationals. Can be set as the target for watched lifters |
 | **Lock screen** | Android home / lock-screen widget + ongoing notification (foreground service keeps polling while locked). iOS lock-screen widget + Live Activity. An in-app preview shows both |
 
 The lifter sheet adds every attempt with lights and card reasons, an attempt
-chart, DOTS, the forecast (total, range, bomb risk), the QT gap and an
-OpenPowerlifting lookup.
+chart, Best Lifter points, the forecast (total, range, bomb risk), the
+scouted OpenPowerlifting history, the QT gap and an OpenPowerlifting lookup
+(with **Use … for the forecast** to link the right lifter by hand).
+
+### Best Lifter formulas
+
+Each meet is scored the way it is decided (`ScoringFormulaX.forMeet`), and the
+Roster sheet can switch formula:
+
+- **DOTS**: USAPL, USPA and most other meets
+- **IPF GL points**: IPF meets and affiliates (Powerlifting America, …)
+- **% of world record**: the Sheffield. Each total is divided by the IPF
+  classic world record total for the lifter's class, read from the meet's
+  own LiftingCast record table (`crecords`). Before weigh-ins the class comes
+  from the lifter's latest meet on OpenPowerlifting
 
 ### Head to head (for handlers)
 
@@ -31,7 +44,8 @@ OpenPowerlifting lookup.
 the platform, or a Best Lifter row) puts your lifter against anyone in the meet:
 
 - One big number: the weight you need on your next lift to beat them, for
-  placing (total, tie to the lighter lifter) or Best Lifter (DOTS)
+  placing (total, tie to the lighter lifter) or Best Lifter (the meet's
+  formula). Before anyone declares, it starts from their forecast
 - Four cases for the other lifter: **Banked** (every attempt left misses),
   **Declared** (they make what is on their card), **Forecast** (likely finish)
   and **Max** (every attempt left is good)
@@ -51,6 +65,40 @@ is exact for that model, with no random sampling. Attempts the lifting order
 has moved past are forfeited. Win chances come from one sweep over every
 outcome score and add up to 100%.
 
+Before a meet starts (no openers, no weigh-in), scouted lifters forecast from
+their OpenPowerlifting history: each opener starts at 91% of their best lift
+from the two years before the meet, and bodyweight comes from their latest
+meet. Declared attempts and weigh-ins replace those estimates as they come in.
+
+### Rosters and scouting
+
+Meets that have not started rarely have more than names on LiftingCast (the
+Sheffield V has its 24 lifters with no classes, bodyweights or openers).
+LiftWatch scouts each name on OpenPowerlifting
+(`lib/data/roster_scout.dart`):
+
+- One request per lifter for their public profile page, `/u/{username}`. A name
+  several lifters share opens OpenPowerlifting's disambiguation page; the one
+  of the right sex with the latest meet is used and the row warns
+  "⚠ 2 share this name". Nicknames are tried too: "Mike Slabic" is
+  **Michael Slabic**, "Will Ball" is **William Ball**
+- Best squat, bench, deadlift and total from the two years before the meet
+  (same equipment first), class and bodyweight from the latest meet
+- Rosters of up to 40 lifters are scouted as soon as they open; bigger meets
+  scout watched lifters, or everyone with **Scout all**
+- Results are cached on the device for 3 days (public results only)
+
+Sheffield V: 22 of 24 found. Aimene Nouari is not on OpenPowerlifting under
+that name, and Kjell Bakkelund is listed as "Kjell Egil Bakkelund": link them
+by hand from the lifter sheet's lookup.
+
+**Not on LiftingCast at all?** "Scout a roster" (start screen) or **Add from a
+list or link** (Roster sheet) takes a pasted line-up (one lifter per line, with
+optional class, sex and team: `Will Ball, 93, M, USA`, `Cranon Worford 76kg`,
+CSV with a Name column) or a link to a page or CSV with the line-up, and opens
+it as a roster with the same scouting, forecasts, Best Lifter race and head to
+head. PDFs are not read: copy the names and paste them.
+
 UI libraries used: `flutter_animate`, `mesh_gradient`, `google_nav_bar`,
 `toastification`, `flutter_slidable`, `confetti`, `skeletonizer`, `fl_chart`.
 
@@ -60,7 +108,9 @@ UI libraries used: `flutter_animate`, `mesh_gradient`, `google_nav_bar`,
 |---|---|
 | LiftingCast meet list | `GET https://liftingcast.com/api/meets` |
 | LiftingCast live meet | Public read-only CouchDB `https://couchdb.liftingcast.com/{meetId}_readonly`: `_all_docs?include_docs=true`, then the `_changes?feed=longpoll` feed (lib/state/meet_feed.dart). Undocumented, so it is isolated in `lib/data/liftingcast_*.dart` |
-| OpenPowerlifting | `/api/search/rankings`, `/api/rankings`, `/api/liftercsv/{username}`. No CORS, so the web build goes through the `/opl` proxy in `tool/serve_web.mjs` |
+| OpenPowerlifting meets | `assets/opl_meets.tsv`: every meet since 2016 (40,986 at the 2026-11-14 export), built by `tool/build_meet_index.py` from the public-domain [bulk CSV](https://openpowerlifting.gitlab.io/opl-csv/bulk-csv.html). Topped up from `/mlist` (latest meets) every 6 hours. Meet pages `/m/{fed}/{id}/by-division` for results and attempts, found from `/mlist/{fed}/{year}` |
+| OpenPowerlifting lifters | Profile pages `/u/{username}` for scouting. The manual lookup tries the profile page first, then the site search (`/api/search/rankings`, `/api/rankings`, `/api/liftercsv`). No CORS, so the web build goes through the `/opl` proxy in `tool/serve_web.mjs` |
+| Roster links | Fetched directly on Android / iOS; the web build goes through `/fetch?url=` in `tool/serve_web.mjs` (answered only for requests from the same machine) |
 | USAPL qualifying totals | The Google Sheet embedded on usapowerlifting.com/national-qualifying-totals, as CSV. A snapshot is bundled (`assets/usapl_qt_snapshot.csv`) and **Refresh from USAPL** fetches the live sheet |
 | Powerlifting America | Rules from powerlifting-america.com event pages (2026-11-17) |
 | Teams | `assets/teams.json`, scanned from 40 recent LiftingCast meets |
@@ -94,14 +144,23 @@ Then open one of:
 
 ## Meet list
 
-The start screen lists every LiftingCast meet in **Today / Past / Upcoming**
-tabs with search and quick filters (Collegiate, USAPL, Powerlifting America,
-USPA, WRPF). It refreshes from LiftingCast every minute (and on pull to
-refresh) and marks meets that appeared in the last 24 hours as NEW.
-LiftingCast's public list only covers about the last five weeks plus upcoming
-meets, so every list is merged into an archive saved on the device: meets
-that drop off LiftingCast stay listed (SAVED) and replayable, and the list
-still shows when offline. Older meets open from a pasted link or ID.
+The start screen lists **every meet of the last decade** in **Today / Past /
+Upcoming** tabs with search (name, federation, location), a year picker
+(2016 → today) and quick filters (Collegiate, USAPL, Powerlifting America, IPF,
+USPA, WRPF):
+
+- **LiftingCast** (live and upcoming meets): refreshed every minute and on
+  pull to refresh. Its public list only covers about five weeks back, so every
+  list is merged into an archive on the device (SAVED meets stay replayable).
+- **OpenPowerlifting** (past meets, tagged OPL): ~41,000 meets since January
+  2016 bundled with the app, plus whatever OpenPowerlifting has published
+  since, fetched every 6 hours. Meets on both are listed once.
+
+Meets that appeared in the last 24 hours are marked NEW. Any LiftingCast meet
+also opens from a pasted link or ID.
+
+To refresh the bundled index, download the bulk CSV and run
+`python -I tool/build_meet_index.py openpowerlifting-latest.zip`.
 
 ## Replays
 
@@ -120,6 +179,19 @@ Checked on 30 past meets from the list (1 to 3 platforms, kg and lb, up to
 224 lifters, bench-only included): every lifted attempt replayed. A meet
 with no results yet says so instead of opening an empty replay.
 
+### Past meets from OpenPowerlifting
+
+Meets older than LiftingCast's list replay from OpenPowerlifting: **Replay**
+(or the menu: from bench / deadlift / **Results**) on any OPL meet with
+attempts. Results-only meets (marked RESULTS) open their standings by
+division. OpenPowerlifting records every attempt (good or missed) but not
+flights, platforms, lot numbers or referee lights, so lifters are grouped
+into flights of up to 14 by sex, equipment and class (more than 60 lifters
+share 2 platforms, more than 160 share 3) and each result shows as three
+lights; the meet says so on the Live tab. Checked on 16 real meets
+(2018–2026, 8 to 159 lifters, the four Sheffield editions, US, Chinese,
+Norwegian and Romanian federations): every attempt replayed.
+
 - **Android:** `flutter build apk --debug`. Add the **LiftWatch** widget from the
   widget picker. The ongoing notification appears once you pick "My lifter".
 - **iOS:** add the widget extension once in Xcode, following
@@ -129,10 +201,12 @@ with no results yet says so instead of opening an empty replay.
 
 ```
 lib/models      meet model, referee card rules
-lib/engine      lifting order / lifters out, scoring (totals, places, DOTS, needed-to-beat),
-                forecast (Best Lifter race), head to head
-lib/data        LiftingCast client + mapper, meet directory (auto-refresh + archive),
-                OpenPowerlifting, qualifying totals, demo simulator
+lib/engine      lifting order / lifters out, scoring (totals, places, DOTS, GL, % of WR,
+                needed-to-beat), forecast (Best Lifter race), head to head
+lib/data        LiftingCast client + mapper, meet directory (LiftingCast + OpenPowerlifting,
+                auto-refresh + archive), OpenPowerlifting meets and lifters, roster
+                scouting and import, qualifying totals, demo simulator
+assets/opl_meets.tsv   OpenPowerlifting meet index since 2016 (tool/build_meet_index.py)
 lib/state       MeetController, live feeds
 lib/lockscreen  widget snapshot + Android/iOS bridge
 lib/ui          screens

@@ -22,6 +22,7 @@ class LiftingCastMapper {
     final attemptDocs = <Map<String, dynamic>>[];
     final platformDocs = <Map<String, dynamic>>[];
     final refDocs = <Map<String, dynamic>>[];
+    var records = const <String, double>{};
 
     for (final entry in docs.entries) {
       final id = entry.key;
@@ -40,6 +41,8 @@ class LiftingCastMapper {
           platformDocs.add(doc);
         case 'r':
           refDocs.add(doc);
+        case 'c' when id == 'crecords':
+          records = worldRecordTotals(doc['data']);
       }
     }
 
@@ -132,17 +135,53 @@ class LiftingCastMapper {
         ),
     ]..sort((a, b) => a.name.compareTo(b.name));
 
+    final name = (meetDoc?['name'] as String? ?? 'LiftingCast meet').trim();
+    final federation = _federation(meetDoc?['federation'] as String?);
     return MeetState(
       id: meetId,
-      name: (meetDoc?['name'] as String? ?? 'LiftingCast meet').trim(),
+      name: name,
       source: MeetSource.liftingCast,
       date: meetDoc?['date'] as String? ?? '',
-      federation: _federation(meetDoc?['federation'] as String?),
+      federation: federation,
       units: (meetDoc?['units'] as String? ?? 'KG').toUpperCase(),
       lifters: lifters,
       platforms: platforms,
       updatedAt: DateTime.now(),
+      worldRecords: records,
+      scoring: ScoringFormulaX.forMeet(name, federation, hasRecords: records.isNotEmpty),
     );
+  }
+
+  /// World record totals (kg) from the meet's `crecords` document:
+  /// `data[GENDER][RAW|EQUIPPED][tested][division][class].FP.T.W`.
+  /// Open-division records are used; other divisions fill classes open lacks.
+  static Map<String, double> worldRecordTotals(Object? data) {
+    final out = <String, double>{};
+    if (data is! Map) return out;
+    for (final g in data.entries) {
+      final gender = '${g.key}'.toUpperCase().startsWith('F') ? 'F' : 'M';
+      if (g.value is! Map) continue;
+      for (final e in (g.value as Map).entries) {
+        final equipment = _equipment(e.key) == 'Equipped' ? 'Equipped' : 'Raw';
+        if (e.value is! Map) continue;
+        for (final tested in (e.value as Map).values) {
+          if (tested is! Map) continue;
+          final divs = tested.entries.toList()
+            ..sort((a, b) => (a.key == 'O' ? 0 : 1).compareTo(b.key == 'O' ? 0 : 1));
+          for (final d in divs) {
+            if (d.value is! Map) continue;
+            for (final c in (d.value as Map).entries) {
+              final w = c.value is Map ? (c.value as Map)['FP'] : null;
+              final t = w is Map ? w['T'] : null;
+              final kg = t is Map ? _weight(t['W']) : null;
+              if (kg == null) continue;
+              out.putIfAbsent(MeetState.recordKey(gender, equipment, '${c.key}'), () => kg);
+            }
+          }
+        }
+      }
+    }
+    return out;
   }
 
   static double? _weight(Object? v) {

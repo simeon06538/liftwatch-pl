@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'liftingcast_client.dart';
+import 'opl_meets.dart';
 
 enum MeetBucket { today, past, upcoming }
 
@@ -16,8 +17,32 @@ extension MeetBucketX on MeetBucket {
       };
 }
 
-/// Quick filters for the meet list, matched against meet names.
-enum MeetFilter { all, collegiate, usapl, powerliftingAmerica, uspa, wrpf }
+/// One meet in the list: from LiftingCast, OpenPowerlifting, or both.
+class MeetListing {
+  MeetListing({required this.id, required this.name, this.date, this.lc, this.opl})
+      : search = '$name ${opl?.fed ?? ''} ${opl?.location ?? ''}'.toLowerCase();
+
+  /// LiftingCast meet id, or `opl:{fed|date|name}`.
+  final String id;
+  final String name;
+  final DateTime? date;
+  final LcMeetSummary? lc;
+  final OplMeetRef? opl;
+
+  /// Lower-case name, federation and location for searching.
+  final String search;
+
+  String get federation => opl?.fed ?? '';
+  String get location => opl?.location ?? '';
+  int get lifters => opl?.lifters ?? 0;
+
+  /// Attempts on OpenPowerlifting, so it can be replayed from there.
+  bool get oplReplayable => opl?.hasAttempts ?? false;
+  bool get canReplay => lc != null || oplReplayable;
+}
+
+/// Quick filters for the meet list, matched against federation and name.
+enum MeetFilter { all, collegiate, usapl, powerliftingAmerica, ipf, uspa, wrpf }
 
 extension MeetFilterX on MeetFilter {
   String get label => switch (this) {
@@ -25,46 +50,61 @@ extension MeetFilterX on MeetFilter {
         MeetFilter.collegiate => 'Collegiate',
         MeetFilter.usapl => 'USAPL',
         MeetFilter.powerliftingAmerica => 'Powerlifting America',
+        MeetFilter.ipf => 'IPF',
         MeetFilter.uspa => 'USPA',
         MeetFilter.wrpf => 'WRPF',
       };
 
-  bool matches(String name) {
+  bool matches(String name, [String fed = '']) {
     final n = name.toLowerCase();
+    final f = fed.toUpperCase();
     return switch (this) {
       MeetFilter.all => true,
       MeetFilter.collegiate => n.contains('collegiate') || n.contains('college') || n.contains('universit'),
-      MeetFilter.usapl => n.contains('usa powerlifting') || n.contains('usapl'),
-      MeetFilter.powerliftingAmerica => n.contains('powerlifting america'),
-      MeetFilter.uspa => RegExp(r'\buspa\b').hasMatch(n),
-      MeetFilter.wrpf => n.contains('wrpf'),
+      MeetFilter.usapl => f == 'USAPL' || n.contains('usa powerlifting') || n.contains('usapl'),
+      MeetFilter.powerliftingAmerica => f == 'AMP' || n.contains('powerlifting america'),
+      MeetFilter.ipf => f == 'IPF' || RegExp(r'\bipf\b').hasMatch(n) || n.contains('sheffield'),
+      MeetFilter.uspa => f == 'USPA' || RegExp(r'\buspa\b').hasMatch(n),
+      MeetFilter.wrpf => f.startsWith('WRPF') || n.contains('wrpf'),
     };
   }
 }
 
-/// Every LiftingCast meet this device has seen, kept up to date.
+/// Every meet LiftWatch knows about, kept up to date.
 ///
-/// LiftingCast's public list only covers roughly the last five weeks plus
-/// upcoming meets. Each refresh is merged into an archive saved on the
-/// device, so meets stay listed (and replayable) after they drop off
-/// LiftingCast's list. The list refreshes itself every [interval].
+/// * LiftingCast: its public list covers roughly the last five weeks plus
+///   upcoming meets. It is fetched every [interval] and merged into an
+///   archive on the device, so meets stay listed after they drop off.
+/// * OpenPowerlifting: a bundled index of every meet since 2016 (results
+///   and, for most meets, every attempt), topped up every [oplInterval]
+///   with the meets OpenPowerlifting has added since.
+///
+/// A meet on both is listed once, with both sources attached.
 class MeetDirectory extends ChangeNotifier {
   MeetDirectory({
     required this.fetch,
     this.prefs,
     this.interval = const Duration(minutes: 1),
+    this.loadIndex,
+    this.fetchOplRecent,
+    this.oplInterval = const Duration(hours: 6),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final Future<List<LcMeetSummary>> Function() fetch;
   final Duration interval;
+  final Future<OplMeetIndex> Function()? loadIndex;
+  final Future<List<OplMeetRef>> Function()? fetchOplRecent;
+  final Duration oplInterval;
   final DateTime Function() _clock;
 
   /// Where the archive is saved; looked up on first use when null.
   SharedPreferences? prefs;
 
   static const storageKey = 'meets.archive.v1';
+  static const oplStorageKey = 'opl.recent.v1';
   static const maxSaved = 5000;
+  static const maxOplSaved = 4000;
 
   /// How long a meet counts as new after it first appears.
   static const newFor = Duration(hours: 24);
@@ -73,28 +113,49 @@ class MeetDirectory extends ChangeNotifier {
   final _firstSeen = <String, DateTime?>{};
   Set<String> _listed = {};
   Timer? _timer;
+  Timer? _oplTimer;
   bool _disposed = false;
+
+  List<OplMeetRef> _oplIndex = const [];
+  final _oplRecent = <String, OplMeetRef>{};
+  final _oplFirstSeen = <String, DateTime>{};
 
   DateTime? lastUpdated;
   String? error;
   bool refreshing = false;
 
+  /// OpenPowerlifting: bundled export date, first date covered, last top-up.
+  String oplSnapshot = '';
+  String oplSince = '';
+  DateTime? oplUpdated;
+  String? oplError;
+
   /// True once the archive or a network list has been read.
   bool loaded = false;
 
-  int get count => _meets.length;
+  List<MeetListing>? _merged;
+  final _memo = <String, List<MeetListing>>{};
+
+  List<MeetListing> get _all => _merged ??= _merge();
+
+  int get count => _all.length;
+
+  /// Meets from OpenPowerlifting (bundled plus added since).
+  int get oplCount => {for (final r in _oplIndex) r.key, ..._oplRecent.keys}.length;
 
   /// No longer on LiftingCast's list; kept from an earlier refresh.
-  bool isSavedOnly(String id) => lastUpdated != null && !_listed.contains(id);
+  bool isSavedOnly(MeetListing m) => m.lc != null && lastUpdated != null && !_listed.contains(m.lc!.id);
 
-  bool isNew(String id) {
-    final seen = _firstSeen[id];
-    return seen != null && _clock().difference(seen) < newFor;
+  bool isNew(MeetListing m) {
+    final now = _clock();
+    final lc = m.lc == null ? null : _firstSeen[m.lc!.id];
+    final opl = m.opl == null ? null : _oplFirstSeen[m.opl!.key];
+    return [lc, opl].any((s) => s != null && now.difference(s) < newFor);
   }
 
-  int get newCount => _meets.keys.where(isNew).length;
+  int get newCount => _all.where(isNew).length;
 
-  MeetBucket bucketOf(LcMeetSummary m) {
+  MeetBucket bucketOf(MeetListing m) {
     final d = m.date;
     if (d == null) return MeetBucket.upcoming;
     final now = _clock();
@@ -105,39 +166,59 @@ class MeetDirectory extends ChangeNotifier {
     return MeetBucket.today;
   }
 
-  /// Meets in [bucket] (or every bucket when [bucket] is null) matching
-  /// [query] and [filter]. Past meets newest first, upcoming soonest first.
-  List<LcMeetSummary> list({MeetBucket? bucket, String query = '', MeetFilter filter = MeetFilter.all}) {
-    final q = query.trim().toLowerCase();
-    final out = _meets.values
-        .where((m) => bucket == null || bucketOf(m) == bucket)
-        .where((m) => q.isEmpty || m.name.toLowerCase().contains(q))
-        .where((m) => filter.matches(m.name))
-        .toList();
-    int byDate(LcMeetSummary a, LcMeetSummary b) =>
-        (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999));
-    out.sort((a, b) {
-      final ab = bucketOf(a), bb = bucketOf(b);
-      if (ab != bb) return ab.index.compareTo(bb.index);
-      final d = ab == MeetBucket.upcoming ? byDate(a, b) : byDate(b, a);
-      return d != 0 ? d : a.name.compareTo(b.name);
-    });
-    return out;
+  /// Years with past meets, newest first (ignoring placeholder dates such
+  /// as 1900 that some LiftingCast meets carry).
+  List<int> get years {
+    final ys = <int>{
+      for (final m in _all)
+        if (m.date != null && m.date!.year >= 2000 && bucketOf(m) == MeetBucket.past) m.date!.year,
+    }.toList()
+      ..sort((a, b) => b.compareTo(a));
+    return ys;
   }
 
-  int countIn(MeetBucket bucket, {String query = '', MeetFilter filter = MeetFilter.all}) =>
-      list(bucket: bucket, query: query, filter: filter).length;
+  /// Meets in [bucket] (or every bucket when null) matching [query],
+  /// [filter] and [year]. Past meets newest first, upcoming soonest first.
+  List<MeetListing> list({MeetBucket? bucket, String query = '', MeetFilter filter = MeetFilter.all, int? year}) {
+    final q = query.trim().toLowerCase();
+    final key = '${bucket?.index}|$q|${filter.index}|$year';
+    return _memo[key] ??= () {
+      final out = [
+        for (final m in _all)
+          if ((bucket == null || bucketOf(m) == bucket) &&
+              (q.isEmpty || m.search.contains(q)) &&
+              filter.matches(m.name, m.federation) &&
+              (year == null || m.date?.year == year))
+            m,
+      ];
+      // _all is newest first; upcoming reads soonest first.
+      if (bucket == MeetBucket.upcoming) return out.reversed.toList();
+      return out;
+    }();
+  }
+
+  int countIn(MeetBucket bucket, {String query = '', MeetFilter filter = MeetFilter.all, int? year}) =>
+      list(bucket: bucket, query: query, filter: filter, year: year).length;
 
   /// Shows saved meets at once, then refreshes and keeps refreshing.
   Future<void> start() async {
     await _restore();
+    await _loadIndex();
     await refresh();
     if (_disposed) return;
+    final last = oplUpdated;
+    if (fetchOplRecent != null && (last == null || _clock().difference(last) >= oplInterval)) {
+      unawaited(refreshOpl());
+    }
     _timer?.cancel();
     _timer = Timer.periodic(interval, (_) => refresh());
+    _oplTimer?.cancel();
+    if (fetchOplRecent != null) _oplTimer = Timer.periodic(oplInterval, (_) => refreshOpl());
   }
 
-  Future<void> refresh() async {
+  /// Refreshes LiftingCast (and OpenPowerlifting when [all]).
+  Future<void> refresh({bool all = false}) async {
+    if (all) unawaited(refreshOpl());
     if (refreshing || _disposed) return;
     refreshing = true;
     _notify();
@@ -154,6 +235,7 @@ class MeetDirectory extends ChangeNotifier {
       lastUpdated = now;
       error = null;
       loaded = true;
+      _changed();
       await _save();
     } catch (e) {
       error = '$e';
@@ -163,21 +245,159 @@ class MeetDirectory extends ChangeNotifier {
     }
   }
 
+  bool _oplRefreshing = false;
+
+  /// Adds the meets OpenPowerlifting has published since the bundled index.
+  Future<void> refreshOpl() async {
+    final f = fetchOplRecent;
+    if (f == null || _oplRefreshing || _disposed) return;
+    _oplRefreshing = true;
+    try {
+      final fresh = await f();
+      final known = {for (final r in _oplIndex) r.key: r};
+      final baseline = oplUpdated == null && _oplRecent.isEmpty;
+      final now = _clock();
+      for (final r in fresh) {
+        if (!baseline && !known.containsKey(r.key) && !_oplRecent.containsKey(r.key)) _oplFirstSeen[r.key] = now;
+        final old = _oplRecent[r.key];
+        // Keep what the bundled index knows about attempts.
+        final indexed = known[r.key];
+        _oplRecent[r.key] = indexed != null
+            ? indexed.withPath(r.path!)
+            : (old != null && old.path == r.path ? old : r);
+      }
+      oplUpdated = now;
+      oplError = null;
+      _changed();
+      await _saveOpl();
+    } catch (e) {
+      oplError = '$e';
+    } finally {
+      _oplRefreshing = false;
+      _notify();
+    }
+  }
+
+  /// Remembers a meet's OpenPowerlifting page once it has been looked up.
+  void rememberPath(OplMeetRef ref, String path, {bool? hasAttempts}) {
+    _oplRecent[ref.key] = ref.withPath(path, hasAttempts: hasAttempts);
+    _changed();
+    unawaited(_saveOpl());
+  }
+
+  Future<void> _loadIndex() async {
+    final load = loadIndex;
+    if (load == null) return;
+    try {
+      final index = await load();
+      _oplIndex = index.meets;
+      oplSnapshot = index.snapshot;
+      oplSince = index.since;
+      loaded = loaded || _oplIndex.isNotEmpty;
+      _changed();
+    } catch (e) {
+      oplError = '$e';
+    }
+    _notify();
+  }
+
+  // ---------------------------------------------------------------------------
+
+  List<MeetListing> _merge() {
+    final opl = <String, OplMeetRef>{for (final r in _oplIndex) r.key: r, ..._oplRecent};
+    final byDay = <String, List<OplMeetRef>>{};
+    for (final r in opl.values) {
+      byDay.putIfAbsent(r.date, () => []).add(r);
+    }
+    final matched = <String>{};
+    final out = <MeetListing>[];
+    for (final lc in _meets.values) {
+      OplMeetRef? hit;
+      final d = lc.date;
+      if (d != null) {
+        var best = 0.0;
+        for (var shift = -1; shift <= 1; shift++) {
+          final day = d.add(Duration(days: shift)).toIso8601String().substring(0, 10);
+          for (final r in byDay[day] ?? const <OplMeetRef>[]) {
+            final s = nameSimilarity(lc.name, r.name);
+            if (s > best && !matched.contains(r.key)) {
+              best = s;
+              hit = r;
+            }
+          }
+        }
+        if (best < 0.5) hit = null;
+      }
+      if (hit != null) matched.add(hit.key);
+      out.add(MeetListing(id: lc.id, name: lc.name, date: lc.date, lc: lc, opl: hit));
+    }
+    for (final r in opl.values) {
+      if (matched.contains(r.key)) continue;
+      out.add(MeetListing(id: 'opl:${r.key}', name: r.name, date: r.day, opl: r));
+    }
+    out.sort((a, b) {
+      final byDate = (b.date ?? DateTime(9999)).compareTo(a.date ?? DateTime(9999));
+      return byDate != 0 ? byDate : a.name.compareTo(b.name);
+    });
+    return out;
+  }
+
+  static const _stop = {
+    'usa', 'powerlifting', 'usapl', 'the', 'of', 'and', 'at', 'in', 'meet', 'annual', 'presents', //
+    'pa', 'america', 'ipf', 'uspa', 'wrpf', 'plu', 'championships', 'championship', 'champs',
+  };
+
+  static Set<String> _tokens(String name) => {
+        for (final t in name.toLowerCase().split(RegExp(r'[^a-z0-9]+')))
+          if (t.length > 1 && !_stop.contains(t) && !RegExp(r'\d').hasMatch(t)) t,
+      };
+
+  /// 0–1: how alike two meet names are, ignoring years, sanction numbers
+  /// and federation words ("2026 USA Powerlifting Piney Woods Open
+  /// TX-2026-40" vs "Piney Woods Open" = 1).
+  static double nameSimilarity(String a, String b) {
+    final x = _tokens(a), y = _tokens(b);
+    if (x.isEmpty || y.isEmpty) return 0;
+    final common = x.intersection(y).length;
+    if (common == y.length || common == x.length) return common >= 2 || x.length == y.length ? 1 : 0.4;
+    return common / x.union(y).length;
+  }
+
+  void _changed() {
+    _merged = null;
+    _memo.clear();
+  }
+
   Future<void> _restore() async {
     try {
       prefs ??= await SharedPreferences.getInstance();
       final raw = prefs!.getString(storageKey);
-      if (raw == null) return;
-      for (final e in (jsonDecode(raw) as List).cast<Map>()) {
-        final id = e['i'] as String;
-        _meets[id] = LcMeetSummary(
-          id: id,
-          name: e['n'] as String? ?? '',
-          date: DateTime.tryParse(e['d'] as String? ?? ''),
-        );
-        _firstSeen[id] = DateTime.tryParse(e['s'] as String? ?? '');
+      if (raw != null) {
+        for (final e in (jsonDecode(raw) as List).cast<Map>()) {
+          final id = e['i'] as String;
+          _meets[id] = LcMeetSummary(
+            id: id,
+            name: e['n'] as String? ?? '',
+            date: DateTime.tryParse(e['d'] as String? ?? ''),
+          );
+          _firstSeen[id] = DateTime.tryParse(e['s'] as String? ?? '');
+        }
+      }
+      final opl = prefs!.getString(oplStorageKey);
+      if (opl != null) {
+        final j = jsonDecode(opl) as Map<String, dynamic>;
+        for (final r in (j['refs'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+          final ref = OplMeetRef.fromJson(r);
+          _oplRecent[ref.key] = ref;
+        }
+        for (final e in (j['seen'] as Map? ?? const {}).entries) {
+          final t = DateTime.tryParse('${e.value}');
+          if (t != null) _oplFirstSeen['${e.key}'] = t;
+        }
+        oplUpdated = DateTime.tryParse(j['at'] as String? ?? '');
       }
       loaded = _meets.isNotEmpty;
+      _changed();
       _notify();
     } catch (_) {
       // A damaged archive is rebuilt by the next refresh.
@@ -200,6 +420,21 @@ class MeetDirectory extends ChangeNotifier {
     ]));
   }
 
+  Future<void> _saveOpl() async {
+    final p = prefs;
+    if (p == null) return;
+    final refs = _oplRecent.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+    final now = _clock();
+    await p.setString(oplStorageKey, jsonEncode({
+      'at': oplUpdated?.toIso8601String(),
+      'refs': [for (final r in refs.take(maxOplSaved)) r.toJson()],
+      'seen': {
+        for (final e in _oplFirstSeen.entries)
+          if (now.difference(e.value) < newFor) e.key: e.value.toIso8601String(),
+      },
+    }));
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -208,6 +443,7 @@ class MeetDirectory extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _oplTimer?.cancel();
     super.dispose();
   }
 }

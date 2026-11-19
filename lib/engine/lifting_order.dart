@@ -1,4 +1,5 @@
 import '../models/meet_models.dart';
+import 'scoring.dart';
 
 /// One attempt waiting to be taken.
 class QueueEntry {
@@ -157,6 +158,7 @@ class LiftingOrder {
       l.attempts.values.any((list) => list.any((a) => a.declared));
 
   static double? _estimate(MeetState meet, Lifter l, Lift lift, int round) {
+    if (round == 1) return Scoring.scoutedOpener(meet, l, lift);
     for (var n = round - 1; n >= 1; n--) {
       final prev = l.attempt(lift, n);
       if (prev == null || !prev.declared) continue;

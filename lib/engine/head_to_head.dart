@@ -83,7 +83,7 @@ class HeadToHead {
     final scenarios = [
       for (final e in totals.entries)
         () {
-          final theirScore = mode == CompareMode.placing ? e.value : Scoring.dotsIn(meet, them, e.value);
+          final theirScore = mode == CompareMode.placing ? e.value : Scoring.points(meet, them, e.value);
           // A bombed-out lifter is beaten by any total.
           final target = e.value <= 0
               ? step
@@ -147,7 +147,7 @@ class HeadToHead {
 
   Verdict verdict(double myTotal, ScenarioTarget s) {
     if (mode == CompareMode.bestLifter) {
-      return Scoring.dotsIn(meet, me, myTotal) > s.theirScore ? Verdict.win : Verdict.lose;
+      return Scoring.points(meet, me, myTotal) > s.theirScore ? Verdict.win : Verdict.lose;
     }
     if (myTotal > s.theirTotal) return Verdict.win;
     if (myTotal == s.theirTotal) return tieWins ? Verdict.winOnBodyweight : Verdict.tieLoses;

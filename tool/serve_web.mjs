@@ -1,5 +1,6 @@
-// Serves build/web and proxies /opl/* to openpowerlifting.org
-// (which sends no CORS headers). Usage: node tool/serve_web.mjs [port]
+// Serves build/web and proxies /opl/* to openpowerlifting.org (which sends
+// no CORS headers), plus /fetch?url= for roster links (GET only, answered
+// only for requests from this machine). Usage: node tool/serve_web.mjs [port]
 import http from 'node:http';
 import https from 'node:https';
 import fs from 'node:fs';
@@ -25,9 +26,39 @@ http.createServer((req, res) => {
     }).on('error', (e) => { res.writeHead(502); res.end(String(e)); });
     return;
   }
+  if (url.pathname === '/fetch') {
+    const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    let target;
+    try { target = new URL(url.searchParams.get('url') || ''); } catch { target = null; }
+    if (!local || req.method !== 'GET' || !target || !['http:', 'https:'].includes(target.protocol)) {
+      res.writeHead(400); res.end('bad request'); return;
+    }
+    fetchText(target, 3, res);
+    return;
+  }
   let file = path.join(root, decodeURIComponent(url.pathname));
   if (!file.startsWith(root)) { res.writeHead(403); res.end(); return; }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, 'index.html');
   res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
   fs.createReadStream(file).pipe(res);
 }).listen(port, () => console.log(`LiftWatch web on http://localhost:${port}`));
+
+// Follows up to [hops] redirects; caps the body at 3 MB.
+function fetchText(target, hops, res) {
+  const lib = target.protocol === 'http:' ? http : https;
+  lib.get(target, { headers: { 'User-Agent': 'LiftWatch roster import (dev proxy)' } }, (up) => {
+    if (up.statusCode >= 300 && up.statusCode < 400 && up.headers.location && hops > 0) {
+      up.resume();
+      fetchText(new URL(up.headers.location, target), hops - 1, res);
+      return;
+    }
+    res.writeHead(up.statusCode || 502, { 'Content-Type': up.headers['content-type'] || 'text/plain' });
+    let size = 0;
+    up.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > 3e6) { up.destroy(); res.end(); return; }
+      res.write(chunk);
+    });
+    up.on('end', () => res.end());
+  }).on('error', (e) => { res.writeHead(502); res.end(String(e)); });
+}

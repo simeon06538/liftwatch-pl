@@ -7,10 +7,11 @@ import '../models/meet_models.dart';
 import 'app.dart';
 import 'compare_sheet.dart';
 import 'format.dart';
+import 'roster_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Best Lifter race: forecast DOTS for every lifter, who can still win and
+/// Best Lifter race: forecast score (DOTS, GL or % of WR) for every lifter, who can still win and
 /// what total each contender needs.
 class RaceScreen extends StatefulWidget {
   const RaceScreen({super.key});
@@ -38,7 +39,7 @@ class _RaceScreenState extends State<RaceScreen> {
     if (genders.isEmpty) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
-        children: const [MeetHeader(title: 'Best Lifter'), Glass(child: Text('No lifters yet.'))],
+        children: const [MeetHeader(title: 'Best Lifter'), PreMeetBanner(), Glass(child: Text('No lifters yet.'))],
       );
     }
     final gender = _gender != null && genders.contains(_gender)
@@ -64,7 +65,7 @@ class _RaceScreenState extends State<RaceScreen> {
     final alive = race.entries.where((e) => e.status.alive).toList();
     final out = race.entries.where((e) => !e.status.alive).toList();
 
-    // Shared DOTS axis for the range bars.
+    // Shared score axis for the range bars.
     var lo = double.infinity, hi = 0.0;
     for (final e in alive) {
       final fc = e.forecast;
@@ -83,6 +84,7 @@ class _RaceScreenState extends State<RaceScreen> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
       children: [
         const MeetHeader(title: 'Best Lifter'),
+        const PreMeetBanner(),
         const SizedBox(height: 8),
         SizedBox(
           height: 36,
@@ -129,7 +131,12 @@ class _RaceScreenState extends State<RaceScreen> {
         ),
         const SizedBox(height: 8),
         if (leader == null)
-          const Glass(child: Text('No declared attempts with a bodyweight yet.', style: TextStyle(color: LW.text2)))
+          Glass(
+              child: Text(
+                  meet.notStarted
+                      ? 'No forecasts yet: lifters need declared openers, or OpenPowerlifting history (tap Roster above to scout them).'
+                      : 'No declared attempts with a bodyweight yet.',
+                  style: const TextStyle(color: LW.text2)))
         else
           Glass(
             tint: LW.accent,
@@ -149,7 +156,7 @@ class _RaceScreenState extends State<RaceScreen> {
                         children: [
                           Text(leader.lifter.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
                           Text(
-                            '${leader.forecast.expectedScore.toStringAsFixed(1)} DOTS forecast · ${fmtW(meet, _round(meet, leader.forecast.expected))}',
+                            '${meet.scoring.format(leader.forecast.expectedScore)} forecast · ${fmtW(meet, _round(meet, leader.forecast.expected))}',
                             style: const TextStyle(color: LW.text2, fontSize: 12.5),
                           ),
                         ],
@@ -188,7 +195,7 @@ class _RaceScreenState extends State<RaceScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 4),
           child: Text(
-            'Ranked by DOTS. Bars run from what is banked (left) through the forecast (dot) to every attempt good (right); '
+            'Ranked by ${meet.scoring.explain}. Bars run from what is banked (left) through the forecast (dot) to every attempt good (right); '
             'the line is the favourite\'s forecast. Forecasts use declared attempts, then this meet\'s make rates '
             '(e.g. ${(model.make(Lift.deadlift, 3) * 100).round()}% of 3rd deadlifts good) and usual jumps. '
             'Every outcome is counted, so win chances add up to 100%.',
@@ -367,7 +374,7 @@ class _RaceRow extends StatelessWidget {
   }
 }
 
-/// Floor → forecast → ceiling on a shared DOTS axis.
+/// Floor → forecast → ceiling on a shared score axis.
 class _RangeBar extends StatelessWidget {
   const _RangeBar({
     required this.lo,

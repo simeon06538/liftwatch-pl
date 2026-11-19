@@ -128,7 +128,7 @@ class Outcome {
   /// Total in the meet's units; 0 = bombed out.
   final double total;
 
-  /// DOTS for that total.
+  /// Best Lifter score for that total (the meet's formula).
   final double score;
   final double p;
 }
@@ -297,7 +297,15 @@ class Forecast {
 
   List<Lift> _liftsFor(Lifter l) {
     final set = _contested[l.division];
-    if (set == null || set.isEmpty) return Lift.values;
+    if (set == null || set.isEmpty) {
+      // Before anyone declares: the lifts in their OpenPowerlifting history
+      // (a bench-only lifter is not forecast to squat).
+      final scout = meet.scouting[l.id];
+      if (scout != null && scout.hasLifts) {
+        return [for (final x in Lift.values) if ((scout.best(x) ?? 0) > 0) x];
+      }
+      return Lift.values;
+    }
     return [for (final x in Lift.values) if (set.contains(x)) x];
   }
 
@@ -339,7 +347,10 @@ class Forecast {
   }
 
   static int _signature(MeetState meet) {
-    var h = meet.id.hashCode;
+    var h = Object.hash(meet.id, meet.scoring, meet.scouting.length, meet.worldRecords.length);
+    for (final e in meet.scouting.entries) {
+      h = Object.hash(h, e.key, e.value.username, e.value.total, e.value.bodyweight);
+    }
     for (final l in meet.lifters.values) {
       h = Object.hash(h, l.id, l.bodyweight);
       for (final lift in Lift.values) {
@@ -377,7 +388,7 @@ class Forecast {
       first = false;
     }
     final outcomes = [
-      for (final e in totals.entries) Outcome(e.key, Scoring.dotsIn(meet, l, e.key), e.value),
+      for (final e in totals.entries) Outcome(e.key, Scoring.points(meet, l, e.key), e.value),
     ]..sort((a, b) {
         final byScore = a.score.compareTo(b.score);
         return byScore != 0 ? byScore : a.total.compareTo(b.total);
@@ -393,7 +404,7 @@ class Forecast {
       lifter: l,
       outcomes: outcomes,
       floor: floor,
-      floorScore: Scoring.dotsIn(meet, l, floor),
+      floorScore: Scoring.points(meet, l, floor),
       ceiling: ceiling,
       liftForecast: {
         for (final e in perLift.entries) e.key: _conditionalMean(e.value),
@@ -403,10 +414,13 @@ class Forecast {
     );
   }
 
-  /// Declared opener, or one estimated from the lifter's other openers.
+  /// Declared opener, else one estimated from their OpenPowerlifting best,
+  /// else from the lifter's other openers.
   double? _opener(Lifter l, Lift lift) {
     final own = l.attempt(lift, 1);
     if (own != null && own.declared) return own.weight;
+    final scouted = Scoring.scoutedOpener(meet, l, lift);
+    if (scouted != null) return scouted;
     for (final other in Lift.values) {
       final o = l.attempt(other, 1);
       if (other != lift && o != null && o.declared) return model.openerFrom(other, o.weight!, lift);
@@ -461,7 +475,7 @@ class Forecast {
   // Best Lifter
 
   List<String> get genders {
-    final g = {for (final l in meet.lifters.values) l.gender}.toList()..sort();
+    final g = {for (final l in meet.lifters.values) if (l.gender.isNotEmpty) l.gender}.toList()..sort();
     return g;
   }
 
@@ -488,13 +502,13 @@ class Forecast {
     return counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
   }
 
-  /// Who can still win Best Lifter (by DOTS) for [filter].
+  /// Who can still win Best Lifter (by the meet's formula) for [filter].
   BestLifterRace race(RaceFilter filter) => _races.putIfAbsent(filter.key, () => _race(filter));
 
   BestLifterRace _race(RaceFilter filter) {
     final fs = [
       for (final l in meet.lifters.values)
-        if (filter.matches(l) && l.bodyweight != null)
+        if (filter.matches(l) && Scoring.canScore(meet, l))
           if (lifter(l) case final f when f.hasData) f,
     ];
     if (fs.isEmpty) return BestLifterRace(filter, const []);

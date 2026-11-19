@@ -174,16 +174,14 @@ class _LifterSheet extends StatelessWidget {
                 _Num('Total', total > 0 ? fmtW(meet, total) : '–'),
                 _Num('If all good', fmtW(meet, Scoring.projected(l))),
                 _Num(
-                  'DOTS',
-                  Scoring.hasFullTotal(l)
-                      ? Scoring.dots(meet.toKg(total), l.bodyweight == null ? null : meet.toKg(l.bodyweight!), l.gender)
-                          .toStringAsFixed(1)
-                      : '–',
+                  meet.scoring.label,
+                  Scoring.hasFullTotal(l) ? Scoring.points(meet, l, total).toStringAsFixed(1) : '–',
                 ),
               ],
             ),
           ),
           _ForecastPanel(lifter: l),
+          if (meet.scouting[l.id] case final s?) _ScoutPanel(meet: meet, lifter: l, scout: s),
           if (qt != null) ...[
             const SectionTitle('Qualifying total'),
             Glass(
@@ -201,6 +199,59 @@ class _LifterSheet extends StatelessWidget {
           const SectionTitle('OpenPowerlifting'),
           _OplSection(lifter: l),
         ],
+      ),
+    );
+  }
+}
+
+/// The lifter's OpenPowerlifting history as used before they have lifted.
+class _ScoutPanel extends StatelessWidget {
+  const _ScoutPanel({required this.meet, required this.lifter, required this.scout});
+  final MeetState meet;
+  final Lifter lifter;
+  final ScoutLine scout;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scout;
+    String kg(double? v) => v == null ? '—' : '${fmtNum(v)} kg';
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Glass(
+        tint: LW.accent2,
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'SCOUTED · ${s.recent ? 'LAST 2 YEARS' : 'OLDER RESULTS'} · ${s.meets} MEETS',
+              style: const TextStyle(color: LW.accent2, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1.2),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                _Num('Squat', kg(s.squat)),
+                _Num('Bench', kg(s.bench)),
+                _Num('Deadlift', kg(s.deadlift)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              [
+                if (s.total != null) 'Best total ${kg(s.total)}${s.totalMeet.isEmpty ? '' : ' at ${s.totalMeet} (${s.totalDate})'}',
+                if (s.lastMeet.isNotEmpty) 'Latest: ${s.lastMeet} (${s.lastDate})${s.weightClass.isEmpty ? '' : ', class ${s.weightClass}'}'
+                    '${s.bodyweight == null ? '' : ', bw ${fmtNum(s.bodyweight!)}'}',
+                if (s.namesakes > 0)
+                  '${s.namesakes + 1} lifters named ${s.oplName} have competed in the last three years. This is the one '
+                      'with the latest meet; if it is the wrong person, look the right one up below and use them instead.',
+                if (lifter.attempt(Lift.squat, 1)?.declared != true)
+                  'Openers are estimated at ${(Scoring.openerShare * 100).round()}% of these bests until declared.',
+              ].join('\n'),
+              style: const TextStyle(color: LW.text2, fontSize: 12.5),
+            ),
+            SelectableText(s.profileUrl, style: const TextStyle(color: LW.text3, fontSize: 11)),
+          ],
+        ),
       ),
     );
   }
@@ -240,7 +291,7 @@ class _ForecastPanel extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 'Best Lifter (${race.filter.title}): ${e.status.alive ? '${pct(e.winChance)} to win' : 'out of reach'} · '
-                'forecast ${fc.expectedScore.toStringAsFixed(1)} DOTS',
+                'forecast ${meet.scoring.format(fc.expectedScore)}',
                 style: const TextStyle(color: LW.text2, fontSize: 12.5),
               ),
             ],
@@ -448,6 +499,20 @@ class _OplSectionState extends State<_OplSection> {
                         child: Text(
                           '${m.date}  ${m.federation}  ${m.meetName} — ${m.total == null ? '–' : '${fmtNum(m.total!)} kg'}',
                           style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    if (MeetScope.of(context).canScout && !widget.lifter.isDemo)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            MeetScope.read(context).scout.assign(widget.lifter.name, r);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Forecast for ${widget.lifter.name} now uses ${r.name}\'s history')),
+                            );
+                          },
+                          icon: const Icon(Icons.link_rounded, size: 18),
+                          label: Text('Use ${r.name} for the forecast'),
                         ),
                       ),
                   ],

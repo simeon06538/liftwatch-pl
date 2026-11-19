@@ -316,9 +316,10 @@ void main() {
       listing = [m('b', DateTime(2026, 11, 10)), m('c', DateTime(2026, 11, 16))];
       await dir.refresh();
       expect(dir.count, 3);
-      expect(dir.isSavedOnly('a'), isTrue);
-      expect(dir.isNew('c'), isTrue);
-      expect(dir.isNew('b'), isFalse);
+      MeetListing at(MeetDirectory d, String id) => d.list().firstWhere((x) => x.id == id);
+      expect(dir.isSavedOnly(at(dir, 'a')), isTrue);
+      expect(dir.isNew(at(dir, 'c')), isTrue);
+      expect(dir.isNew(at(dir, 'b')), isFalse);
       dir.dispose();
 
       // A new session starts from the saved archive, even offline.
@@ -327,7 +328,7 @@ void main() {
       expect(offline.loaded, isTrue);
       expect(offline.error, isNotNull);
       expect(offline.list(bucket: MeetBucket.past).map((x) => x.id), ['c', 'b', 'a']);
-      expect(offline.isNew('c'), isTrue);
+      expect(offline.isNew(at(offline, 'c')), isTrue);
       offline.dispose();
     });
   });

@@ -7,7 +7,8 @@ import '../engine/scoring.dart';
 import '../models/meet_models.dart';
 import 'meet_feed.dart';
 
-/// Replays a finished LiftingCast meet attempt by attempt.
+/// Replays a finished meet attempt by attempt: a LiftingCast meet, or any
+/// meet with a [loader] (OpenPowerlifting meets).
 ///
 /// It starts from the real declared openers. On each platform the next lifter
 /// is whoever the lifting-order engine says is up; that attempt's real
@@ -16,10 +17,13 @@ import 'meet_feed.dart';
 /// sequence without relying on scorer-PC timestamps (some LiftingCast meets
 /// have results stamped with a wrong clock).
 class ReplayFeed implements MeetFeed, SpeedControl {
-  ReplayFeed(this.meetId, {this.startAt, double speed = 1.0, LiftingCastClient? client})
+  ReplayFeed(this.meetId, {this.startAt, double speed = 1.0, LiftingCastClient? client, this.loader})
       : _client = client ?? LiftingCastClient() {
     this.speed = speed;
   }
+
+  /// Loads the finished meet instead of LiftingCast (OpenPowerlifting).
+  final Future<MeetState> Function()? loader;
 
   /// UL Lafayette's 2026 USA Powerlifting Collegiate Cup Series meet (LA-2026-07).
   static const lafayetteCollegiateCup = 'mruu3pp3amjo';
@@ -69,16 +73,23 @@ class ReplayFeed implements MeetFeed, SpeedControl {
 
   @override
   Future<void> start() async {
-    final (docs, _) = await _client.loadMeet(meetId);
-    _client.close();
-    final full = LiftingCastMapper.map(meetId, docs);
+    final MeetState full;
+    if (loader != null) {
+      _client.close();
+      full = await loader!();
+    } else {
+      final (docs, _) = await _client.loadMeet(meetId);
+      _client.close();
+      full = LiftingCastMapper.map(meetId, docs);
+    }
     final lifted = full.lifters.values
         .expand((l) => l.attempts.values.expand((a) => a))
         .any((a) => a.done && a.declared);
     if (!lifted) {
       _status = 'Nothing to replay';
-      throw LiftingCastException(
-          '"${full.name}" has no lifted attempts on LiftingCast yet, so there is nothing to replay. Open it to follow it live.');
+      throw LiftingCastException(loader != null
+          ? '"${full.name}" has no attempts recorded, so there is nothing to replay. Its results are still listed.'
+          : '"${full.name}" has no lifted attempts on LiftingCast yet, so there is nothing to replay. Open it to follow it live.');
     }
     load(full);
     var delay = 500;
@@ -216,6 +227,9 @@ class ReplayFeed implements MeetFeed, SpeedControl {
         date: _full.date,
         federation: _full.federation,
         units: _full.units,
+        scoring: _full.scoring,
+        worldRecords: _full.worldRecords,
+        note: _full.note,
         lifters: {
           // Copy the working lists so each emitted snapshot stays immutable.
           for (final l in _full.lifters.values)

@@ -60,7 +60,9 @@ class _CompareSheetState extends State<CompareSheet> {
   late String? _me = widget.meId;
   late String? _them = widget.themId;
   late CompareMode? _mode = widget.mode;
-  Scenario _scenario = Scenario.declared;
+  /// Picked by the user; until then Declared, or Forecast when they have
+  /// declared nothing yet (before the meet).
+  Scenario? _scenario;
 
   /// Weight dialled into the what-if stepper; null = suggested weight.
   double? _call;
@@ -121,7 +123,9 @@ class _CompareSheetState extends State<CompareSheet> {
         }
         final mode = _mode ?? (Scoring.groupKey(me) == Scoring.groupKey(them) ? CompareMode.placing : CompareMode.bestLifter);
         final h = HeadToHead.of(meet, me, them, mode);
-        final target = h.scenario(_scenario);
+        final scenario = _scenario ??
+            (them.attempts.values.any((l) => l.any((a) => a.declared)) ? Scenario.declared : Scenario.forecast);
+        final target = h.scenario(scenario);
         final next = c.nextFor(me);
         return ListView(
           controller: scroll,
@@ -158,9 +162,12 @@ class _CompareSheetState extends State<CompareSheet> {
             const SizedBox(height: 10),
             SegmentedButton<CompareMode>(
               showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: CompareMode.placing, label: Text('Placing · total'), icon: Icon(Icons.leaderboard_rounded, size: 18)),
-                ButtonSegment(value: CompareMode.bestLifter, label: Text('Best Lifter · DOTS'), icon: Icon(Icons.military_tech_rounded, size: 18)),
+              segments: [
+                const ButtonSegment(value: CompareMode.placing, label: Text('Placing · total'), icon: Icon(Icons.leaderboard_rounded, size: 18)),
+                ButtonSegment(
+                    value: CompareMode.bestLifter,
+                    label: Text('Best Lifter · ${meet.scoring.label}'),
+                    icon: const Icon(Icons.military_tech_rounded, size: 18)),
               ],
               selected: {mode},
               onSelectionChanged: (s) => setState(() {
@@ -174,11 +181,21 @@ class _CompareSheetState extends State<CompareSheet> {
                 child: Text('Different classes: a total only decides placing within a class.',
                     style: TextStyle(color: LW.text3, fontSize: 11.5)),
               ),
-            if (mode == CompareMode.bestLifter && (me.bodyweight == null || them.bodyweight == null))
+            if (mode == CompareMode.bestLifter && (!Scoring.canScore(meet, me) || !Scoring.canScore(meet, them)))
+              Padding(
+                padding: const EdgeInsets.only(top: 6, left: 4),
+                child: Text(
+                    meet.scoring == ScoringFormula.recordPct
+                        ? 'No class or world record known yet, so % of WR cannot be compared.'
+                        : 'No bodyweight recorded yet, so ${meet.scoring.label} cannot be compared.',
+                    style: const TextStyle(color: LW.yellow, fontSize: 11.5)),
+              )
+            else if (mode == CompareMode.bestLifter &&
+                (Scoring.bodyweightIsEstimate(meet, me) || Scoring.bodyweightIsEstimate(meet, them)))
               const Padding(
                 padding: EdgeInsets.only(top: 6, left: 4),
-                child: Text('No bodyweight recorded yet, so DOTS cannot be compared.',
-                    style: TextStyle(color: LW.yellow, fontSize: 11.5)),
+                child: Text('Before weigh-ins: bodyweight from their latest OpenPowerlifting meet.',
+                    style: TextStyle(color: LW.text3, fontSize: 11.5)),
               ),
             const SizedBox(height: 8),
             _OrderLine(me: me, them: them),
@@ -189,7 +206,7 @@ class _CompareSheetState extends State<CompareSheet> {
               _ScenarioRow(
                 h: h,
                 s: s,
-                selected: s.scenario == _scenario,
+                selected: s.scenario == scenario,
                 onTap: () => setState(() {
                   _scenario = s.scenario;
                   _call = null;
@@ -209,7 +226,7 @@ class _CompareSheetState extends State<CompareSheet> {
                 if (mode == CompareMode.placing)
                   'Placing: higher total wins; a tied total goes to the lighter lifter.'
                 else
-                  'Best Lifter: higher DOTS wins (bodyweight-adjusted total).',
+                  'Best Lifter: higher score wins (${meet.scoring.explain}).',
                 'Forecast and Max use declared attempts, then this meet\'s make rates and usual jumps for attempts not declared yet.',
               ].join(' '),
               style: const TextStyle(color: LW.text3, fontSize: 11.5),
@@ -336,7 +353,7 @@ class _Hero extends StatelessWidget {
     final n = target.need;
     final bl = h.mode == CompareMode.bestLifter;
     final theirs = bl
-        ? '${target.theirScore.toStringAsFixed(1)} DOTS (${fmtW(meet, target.theirTotal)})'
+        ? '${meet.scoring.format(target.theirScore)} (${fmtW(meet, target.theirTotal)})'
         : fmtW(meet, target.theirTotal);
 
     String headline;
@@ -474,7 +491,7 @@ class _ScenarioRow extends StatelessWidget {
                   Text(s.theirTotal > 0 ? fmtW(meet, s.theirTotal) : (h.noTotalYet(s) ? '—' : 'Bomb'),
                       style: const TextStyle(fontWeight: FontWeight.w800, fontFeatures: LW.tabular)),
                   if (h.mode == CompareMode.bestLifter && s.theirTotal > 0)
-                    Text('${s.theirScore.toStringAsFixed(1)} DOTS', style: const TextStyle(color: LW.text3, fontSize: 11)),
+                    Text(meet.scoring.format(s.theirScore), style: const TextStyle(color: LW.text3, fontSize: 11)),
                 ],
               ),
               const SizedBox(width: 12),
@@ -583,7 +600,7 @@ class _WhatIf extends StatelessWidget {
           Text(
             'If it\'s good: total ${fmtW(meet, total)}'
             '${later.isEmpty ? '' : ' (${later.map((x) => x.label.toLowerCase()).join(' + ')} at your forecast)'}'
-            '${h.mode == CompareMode.bestLifter ? ' · ${Scoring.dotsIn(meet, me, total).toStringAsFixed(1)} DOTS' : ''}',
+            '${h.mode == CompareMode.bestLifter ? ' · ${meet.scoring.format(Scoring.points(meet, me, total))}' : ''}',
             style: const TextStyle(color: LW.text2, fontSize: 12.5),
           ),
           const SizedBox(height: 8),

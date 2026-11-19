@@ -191,7 +191,7 @@ class _Scoreboard extends StatelessWidget {
                 for (final l in Lift.values)
                   for (var n = 1; n <= 3; n++) head('${l.short}$n'),
                 head('TOTAL', w: 62),
-                head('DOTS', w: 56),
+                head(meet.scoring.label, w: 56),
               ]),
               const SizedBox(height: 6),
               for (final l in lifters)
@@ -253,10 +253,7 @@ class _Scoreboard extends StatelessWidget {
                         SizedBox(
                           width: 56,
                           child: Text(
-                            Scoring.hasFullTotal(l)
-                                ? Scoring.dots(meet.toKg(Scoring.total(l)), l.bodyweight == null ? null : meet.toKg(l.bodyweight!), l.gender)
-                                    .toStringAsFixed(1)
-                                : '–',
+                            Scoring.hasFullTotal(l) ? Scoring.points(meet, l, Scoring.total(l)).toStringAsFixed(1) : '–',
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: LW.text2, fontFeatures: LW.tabular, fontSize: 12.5),
                           ),

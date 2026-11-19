@@ -72,6 +72,7 @@ flutter:
   assets:
     - assets/usapl_qt_snapshot.csv
     - assets/teams.json
+    - assets/opl_meets.tsv
 
   # To add assets to your application, add an assets section, like this:
   # assets:

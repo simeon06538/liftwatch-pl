@@ -134,23 +134,123 @@ class Scoring {
         c[4];
   }
 
-  /// DOTS for a total in the meet's units.
-  static double dotsIn(MeetState meet, Lifter l, double total) => dots(
-        meet.toKg(total),
-        l.bodyweight == null ? null : meet.toKg(l.bodyweight!),
-        l.gender,
-      );
+  /// Bodyweight in kg: weighed in, or from their latest meet when they
+  /// were scouted before weigh-ins.
+  static double? bodyweightKg(MeetState meet, Lifter l) =>
+      l.bodyweight != null ? meet.toKg(l.bodyweight!) : meet.scouting[l.id]?.bodyweight;
 
-  /// Smallest loadable total (meet units) that scores more than [score] DOTS.
+  /// Bodyweight is from OpenPowerlifting, not this meet's weigh-in.
+  static bool bodyweightIsEstimate(MeetState meet, Lifter l) =>
+      l.bodyweight == null && meet.scouting[l.id]?.bodyweight != null;
+
+  /// DOTS for a total in the meet's units.
+  static double dotsIn(MeetState meet, Lifter l, double total) =>
+      dots(meet.toKg(total), bodyweightKg(meet, l), l.gender);
+
+  // IPF GL points (2020 formula): total * 100 / (a - b * e^(-c * bw)).
+  static const _gl = {
+    'M|Raw': [1199.72839, 1025.18162, 0.00921],
+    'M|Equipped': [1236.25115, 1449.21864, 0.01644],
+    'F|Raw': [610.32796, 1045.59282, 0.03048],
+    'F|Equipped': [758.63878, 949.31382, 0.02435],
+  };
+
+  static double _glDenominator(double bodyweightKg, String gender, String equipment) {
+    final key = MeetState.recordKey(gender, equipment, '');
+    final c = _gl[key.substring(0, key.length - 1)]!;
+    return c[0] - c[1] * math.exp(-c[2] * bodyweightKg.clamp(35.0, 250.0));
+  }
+
+  /// IPF GL points for a total in kg.
+  static double gl(double totalKg, double? bodyweightKg, String gender, String equipment) {
+    if (totalKg <= 0 || bodyweightKg == null || bodyweightKg <= 0) return 0;
+    return totalKg * 100 / _glDenominator(bodyweightKg, gender, equipment);
+  }
+
+  /// IPF weight classes.
+  static const ipfClasses = {
+    'M': [59.0, 66.0, 74.0, 83.0, 93.0, 105.0, 120.0],
+    'F': [47.0, 52.0, 57.0, 63.0, 69.0, 76.0, 84.0],
+  };
+
+  static String ipfClassFor(double bodyweightKg, String gender) {
+    final classes = ipfClasses[gender.toUpperCase().startsWith('F') ? 'F' : 'M']!;
+    for (final c in classes) {
+      if (bodyweightKg <= c) return c.toStringAsFixed(0);
+    }
+    return '${classes.last.toStringAsFixed(0)}+';
+  }
+
+  /// World record total (kg) for the lifter's class, or null.
+  ///
+  /// The class comes from their weigh-in, else the meet's class when it is
+  /// a real class, else their class at their latest meet.
+  static double? worldRecordFor(MeetState meet, Lifter l) {
+    if (meet.worldRecords.isEmpty) return null;
+    double? at(String cls) => meet.worldRecords[MeetState.recordKey(l.gender, l.equipment, cls)];
+    if (l.bodyweight != null) return at(ipfClassFor(meet.toKg(l.bodyweight!), l.gender));
+    final own = at(l.weightClass);
+    if (own != null) return own;
+    final scout = meet.scouting[l.id];
+    if (scout == null) return null;
+    return at(scout.weightClass) ?? (scout.bodyweight == null ? null : at(ipfClassFor(scout.bodyweight!, l.gender)));
+  }
+
+  /// Best Lifter score for a total in the meet's units, by the meet's formula.
+  static double points(MeetState meet, Lifter l, double total) {
+    if (total <= 0) return 0;
+    final kg = meet.toKg(total);
+    return switch (meet.scoring) {
+      ScoringFormula.dots => dots(kg, bodyweightKg(meet, l), l.gender),
+      ScoringFormula.gl => gl(kg, bodyweightKg(meet, l), l.gender, l.equipment),
+      ScoringFormula.recordPct => switch (worldRecordFor(meet, l)) {
+          final wr? => kg / wr * 100,
+          null => 0,
+        },
+    };
+  }
+
+  /// The lifter can be scored: bodyweight known (DOTS, GL) or a world
+  /// record for their class (Sheffield).
+  static bool canScore(MeetState meet, Lifter l) => points(meet, l, 100) > 0;
+
+  /// Total (kg) that scores exactly [score] by the meet's formula, or null
+  /// when it cannot be worked out (no bodyweight or record yet).
+  static double? totalKgForPoints(MeetState meet, Lifter l, double score) {
+    final bw = bodyweightKg(meet, l);
+    return switch (meet.scoring) {
+      ScoringFormula.dots => bw == null ? null : totalForDots(score, bw, l.gender),
+      ScoringFormula.gl => bw == null ? null : score * _glDenominator(bw, l.gender, l.equipment) / 100,
+      ScoringFormula.recordPct => switch (worldRecordFor(meet, l)) {
+          final wr? => score * wr / 100,
+          null => null,
+        },
+    };
+  }
+
+  /// Smallest loadable total (meet units) that scores more than [score].
   static double totalToOutscore(MeetState meet, Lifter l, double score) {
     final step = meet.isKg ? 2.5 : 5.0;
-    if (l.bodyweight == null || score <= 0) return step;
-    final kg = totalForDots(score, meet.toKg(l.bodyweight!), l.gender);
+    final kg = score <= 0 ? null : totalKgForPoints(meet, l, score);
+    if (kg == null) return step;
     var t = roundUp(meet.isKg ? kg : kg * 2.20462, kg: meet.isKg);
-    while (dotsIn(meet, l, t) <= score) {
+    while (points(meet, l, t) <= score) {
       t += step;
     }
     return t;
+  }
+
+  /// Share of an OpenPowerlifting best a lifter usually opens with.
+  static const openerShare = 0.91;
+
+  /// Opener estimated from the lifter's OpenPowerlifting best on [lift]
+  /// (meet units), or null when they have not been scouted.
+  static double? scoutedOpener(MeetState meet, Lifter l, Lift lift) {
+    final best = meet.scouting[l.id]?.best(lift);
+    if (best == null || best <= 0) return null;
+    final w = (meet.isKg ? best : best * 2.20462) * openerShare;
+    final step = meet.isKg ? 2.5 : 5.0;
+    return (w / step).round() * step;
   }
 
   static String groupKey(Lifter l) =>

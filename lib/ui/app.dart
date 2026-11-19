@@ -264,8 +264,13 @@ class MeetHeader extends StatelessWidget {
     final live = c.status == 'Live' || c.status == 'Simulated' || c.status == 'Replaying';
     final label = switch (c.meet?.source) {
       MeetSource.demo => 'DEMO · SIMULATED',
-      MeetSource.replay => c.status == 'Finished' ? 'REPLAY · FINISHED' : 'REPLAY · REAL LIFTINGCAST DATA',
-      _ => 'LIFTINGCAST · ${c.status.toUpperCase()}',
+      MeetSource.replay => c.status == 'Finished'
+          ? 'REPLAY · FINISHED'
+          : (meet!.id.startsWith('replay-opl-') ? 'REPLAY · OPENPOWERLIFTING ATTEMPTS' : 'REPLAY · REAL LIFTINGCAST DATA'),
+      MeetSource.roster => 'ROSTER · SCOUTED FROM OPENPOWERLIFTING',
+      _ => meet != null && meet.notStarted
+          ? 'LIFTINGCAST · NOT STARTED${meet.scouting.isNotEmpty ? ' · SCOUTED' : ''}'
+          : 'LIFTINGCAST · ${c.status.toUpperCase()}',
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 6, 0, 4),

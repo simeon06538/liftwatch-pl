@@ -10,6 +10,7 @@ import '../state/meet_controller.dart';
 import 'app.dart';
 import 'compare_sheet.dart';
 import 'format.dart';
+import 'roster_sheet.dart';
 import 'lock_preview_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -26,6 +27,7 @@ class WatchScreen extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
       children: [
         const MeetHeader(title: 'Watch'),
+        const PreMeetBanner(),
         const SizedBox(height: 8),
         if (me == null)
           Glass(
@@ -208,7 +210,7 @@ class _Stat extends StatelessWidget {
       );
 }
 
-/// "Best Lifter (Men): 14% · #3 · forecast 402.1 DOTS".
+/// "Best Lifter (Men): 14% · #3 · forecast 402.1 DOTS" (or GL / % of WR).
 class _BestLifterLine extends StatelessWidget {
   const _BestLifterLine({required this.lifter});
   final Lifter lifter;
@@ -233,7 +235,7 @@ class _BestLifterLine extends StatelessWidget {
         Expanded(
           child: Text(
             'Best Lifter (${race.filter.title}): ${e.status.alive ? '$pct · #$rank' : 'out of reach'} · '
-            'forecast ${e.forecast.expectedScore.toStringAsFixed(1)} DOTS',
+            'forecast ${f.meet.scoring.format(e.forecast.expectedScore)}',
             style: const TextStyle(color: LW.text2, fontSize: 12.5, fontWeight: FontWeight.w700),
           ),
         ),

@@ -148,6 +148,7 @@ class Lifter {
     this.state = '',
     this.attempts = const {},
     this.isDemo = false,
+    this.imported = false,
   });
 
   final String id;
@@ -174,6 +175,10 @@ class Lifter {
   /// Fictional lifter from the offline simulator.
   final bool isDemo;
 
+  /// Added from a roster the user imported (paste or link), not from the
+  /// meet's own entries.
+  final bool imported;
+
   List<Attempt> attemptsFor(Lift lift) => attempts[lift] ?? const [];
 
   Attempt? attempt(Lift lift, int number) {
@@ -199,15 +204,17 @@ class Lifter {
   Lifter copyWith({
     Map<Lift, List<Attempt>>? attempts,
     double? bodyweight,
+    String? gender,
+    String? weightClass,
   }) =>
       Lifter(
         id: id,
         name: name,
-        gender: gender,
+        gender: gender ?? this.gender,
         team: team,
         division: division,
         equipment: equipment,
-        weightClass: weightClass,
+        weightClass: weightClass ?? this.weightClass,
         bodyweight: bodyweight ?? this.bodyweight,
         lot: lot,
         session: session,
@@ -216,6 +223,7 @@ class Lifter {
         state: state,
         attempts: attempts ?? this.attempts,
         isDemo: isDemo,
+        imported: imported,
       );
 }
 
@@ -279,7 +287,143 @@ class PlatformState {
   }
 }
 
-enum MeetSource { demo, liftingCast, replay }
+enum MeetSource { demo, liftingCast, replay, roster }
+
+/// How Best Lifter is decided.
+enum ScoringFormula {
+  /// DOTS: USAPL, USPA and most non-IPF meets.
+  dots,
+
+  /// IPF GL points: IPF and its affiliates (Powerlifting America, …).
+  gl,
+
+  /// Total as a percentage of the world record total in the lifter's class
+  /// (the Sheffield format).
+  recordPct,
+}
+
+extension ScoringFormulaX on ScoringFormula {
+  String get label => switch (this) {
+        ScoringFormula.dots => 'DOTS',
+        ScoringFormula.gl => 'GL',
+        ScoringFormula.recordPct => '% of WR',
+      };
+
+  String get explain => switch (this) {
+        ScoringFormula.dots => 'DOTS: bodyweight-adjusted total',
+        ScoringFormula.gl => 'IPF GL points: bodyweight-adjusted total',
+        ScoringFormula.recordPct => "Total as a % of the world record total in the lifter's class",
+      };
+
+  /// "402.1 DOTS", "121.3 GL", "101.3% of WR".
+  String format(double v) => switch (this) {
+        ScoringFormula.recordPct => '${v.toStringAsFixed(1)}% of WR',
+        _ => '${v.toStringAsFixed(1)} $label',
+      };
+
+  /// The formula a meet is scored by, from its name and federation.
+  static ScoringFormula forMeet(String name, String federation, {bool hasRecords = false}) {
+    final n = name.toLowerCase();
+    final f = federation.toLowerCase();
+    if (n.contains('sheffield') && hasRecords) return ScoringFormula.recordPct;
+    final ipf = f == 'ipf' ||
+        f.contains('powerlifting america') ||
+        RegExp(r'\bipf\b').hasMatch(n) ||
+        n.contains('powerlifting america');
+    return ipf ? ScoringFormula.gl : ScoringFormula.dots;
+  }
+}
+
+/// A lifter's competition history from OpenPowerlifting, used before (or
+/// instead of) attempts in this meet. Weights are in kilograms.
+class ScoutLine {
+  const ScoutLine({
+    required this.oplName,
+    required this.username,
+    this.sex = '',
+    this.equipment = '',
+    this.weightClass = '',
+    this.bodyweight,
+    this.squat,
+    this.bench,
+    this.deadlift,
+    this.total,
+    this.totalDate = '',
+    this.totalMeet = '',
+    this.lastDate = '',
+    this.lastMeet = '',
+    this.lastTotal,
+    this.meets = 0,
+    this.recent = true,
+    this.namesakes = 0,
+  });
+
+  final String oplName;
+  final String username;
+
+  /// 'M' or 'F' from their results ('' when unknown).
+  final String sex;
+  final String equipment;
+
+  /// Weight class and bodyweight at their latest meet.
+  final String weightClass;
+  final double? bodyweight;
+
+  /// Best lifts and total over the two years before this meet (or ever,
+  /// when [recent] is false).
+  final double? squat;
+  final double? bench;
+  final double? deadlift;
+  final double? total;
+  final String totalDate;
+  final String totalMeet;
+
+  final String lastDate;
+  final String lastMeet;
+  final double? lastTotal;
+
+  /// Meets on record before this one.
+  final int meets;
+  final bool recent;
+
+  /// Other lifters with this name active in the last three years: this
+  /// line is the most recently active one, so it may be the wrong person.
+  final int namesakes;
+
+  ScoutLine withNamesakes(int n) => ScoutLine(
+        oplName: oplName, username: username, sex: sex, equipment: equipment, weightClass: weightClass, //
+        bodyweight: bodyweight, squat: squat, bench: bench, deadlift: deadlift, total: total,
+        totalDate: totalDate, totalMeet: totalMeet, lastDate: lastDate, lastMeet: lastMeet, lastTotal: lastTotal,
+        meets: meets, recent: recent, namesakes: n,
+      );
+
+  String get profileUrl => 'https://www.openpowerlifting.org/u/$username';
+
+  double? best(Lift lift) => switch (lift) {
+        Lift.squat => squat,
+        Lift.bench => bench,
+        Lift.deadlift => deadlift,
+      };
+
+  bool get hasLifts => (squat ?? 0) > 0 || (bench ?? 0) > 0 || (deadlift ?? 0) > 0;
+
+  Map<String, Object?> toJson() => {
+        'n': oplName, 'u': username, 'x': sex, 'e': equipment, 'c': weightClass, 'w': bodyweight, //
+        's': squat, 'b': bench, 'd': deadlift, 't': total, 'td': totalDate, 'tm': totalMeet,
+        'ld': lastDate, 'lm': lastMeet, 'lt': lastTotal, 'm': meets, 'r': recent, 'ns': namesakes,
+      };
+
+  static ScoutLine fromJson(Map<String, Object?> j) {
+    double? d(String k) => (j[k] as num?)?.toDouble();
+    String s(String k) => j[k] as String? ?? '';
+    return ScoutLine(
+      oplName: s('n'), username: s('u'), sex: s('x'), equipment: s('e'), weightClass: s('c'), //
+      bodyweight: d('w'), squat: d('s'), bench: d('b'), deadlift: d('d'), total: d('t'),
+      totalDate: s('td'), totalMeet: s('tm'), lastDate: s('ld'), lastMeet: s('lm'), lastTotal: d('lt'),
+      meets: (j['m'] as num?)?.toInt() ?? 0, recent: j['r'] as bool? ?? true, namesakes: (j['ns'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
 
 class MeetState {
   const MeetState({
@@ -292,6 +436,10 @@ class MeetState {
     this.federation = '',
     this.units = 'KG',
     this.updatedAt,
+    this.scoring = ScoringFormula.dots,
+    this.worldRecords = const {},
+    this.scouting = const {},
+    this.note = '',
   });
 
   final String id;
@@ -305,6 +453,50 @@ class MeetState {
   final Map<String, Lifter> lifters;
   final List<PlatformState> platforms;
   final DateTime? updatedAt;
+
+  /// How Best Lifter is decided in this meet.
+  final ScoringFormula scoring;
+
+  /// World record totals in kg, keyed by [recordKey].
+  final Map<String, double> worldRecords;
+
+  /// OpenPowerlifting history per lifter id, for lifters scouted before
+  /// they have lifted.
+  final Map<String, ScoutLine> scouting;
+
+  /// Caveat about where the data came from, shown with the meet.
+  final String note;
+
+  /// 'M|Raw|74', 'F|Equipped|84+'.
+  static String recordKey(String gender, String equipment, String weightClass) {
+    final e = equipment.toLowerCase();
+    final raw = e.isEmpty || e.startsWith('raw') || e == 'wraps' || e == 'classic';
+    return '${gender.toUpperCase().startsWith('F') ? 'F' : 'M'}|${raw ? 'Raw' : 'Equipped'}|$weightClass';
+  }
+
+  /// No attempt has been taken yet.
+  bool get notStarted => !lifters.values.any((l) => l.attempts.values.any((list) => list.any((a) => a.done)));
+
+  MeetState copyWith({
+    Map<String, Lifter>? lifters,
+    ScoringFormula? scoring,
+    Map<String, ScoutLine>? scouting,
+  }) =>
+      MeetState(
+        id: id,
+        name: name,
+        source: source,
+        lifters: lifters ?? this.lifters,
+        platforms: platforms,
+        date: date,
+        federation: federation,
+        units: units,
+        updatedAt: updatedAt,
+        scoring: scoring ?? this.scoring,
+        worldRecords: worldRecords,
+        scouting: scouting ?? this.scouting,
+        note: note,
+      );
 
   bool get isKg => units.toUpperCase() != 'LBS';
   String get unitLabel => isKg ? 'kg' : 'lb';

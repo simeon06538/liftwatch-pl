@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/demo_meet.dart';
+import '../data/liftingcast_client.dart';
+import '../data/roster_import.dart';
+import '../data/roster_scout.dart';
+import '../data/opl_meets.dart';
 import '../data/qualifying_totals.dart';
 import '../engine/lifting_order.dart';
 import '../engine/scoring.dart';
@@ -43,9 +48,24 @@ class QtTarget {
 }
 
 class MeetController extends ChangeNotifier {
-  MeetController([this._prefs]);
+  MeetController([this._prefs, RosterScout? scout]) : scout = scout ?? RosterScout() {
+    this.scout.addListener(_redecorate);
+  }
 
   SharedPreferences? _prefs;
+
+  /// OpenPowerlifting lookups for the lifters of meets that have not
+  /// started (and rosters the user imports).
+  final RosterScout scout;
+
+  /// Rosters with at most this many lifters are scouted as soon as they open;
+  /// bigger ones scout watched lifters, or everyone on request.
+  static const autoScoutLimit = 40;
+
+  /// The meet as its feed sent it, before scouting and imports are added.
+  MeetState? _raw;
+  ScoringFormula? _scoringOverride;
+  final _imports = <String, List<RosterEntry>>{};
   MeetFeed? _feed;
   StreamSubscription<MeetState>? _sub;
   final _events = StreamController<MeetEvent>.broadcast();
@@ -80,6 +100,7 @@ class MeetController extends ChangeNotifier {
   Future<void> init() async {
     _prefs ??= await SharedPreferences.getInstance();
     final p = _prefs!;
+    scout.prefs ??= p;
     qtTarget = QtTarget(
       p.getString('qt.meet') ?? qtTarget.meet,
       p.getString('qt.category') ?? '',
@@ -110,11 +131,38 @@ class MeetController extends ChangeNotifier {
     return _open(feed, feed.stateId);
   }
 
+  /// Replays a past meet from its OpenPowerlifting attempts.
+  Future<void> openOplReplay(OplMeetRef ref, {Lift? startAt, double speed = 1.0}) {
+    final feed = ReplayFeed(
+      'opl-${ref.key}',
+      startAt: startAt,
+      speed: speed,
+      loader: () async {
+        final client = OplMeetsClient();
+        try {
+          final page = await client.loadMeet(await client.resolvePath(ref));
+          return page.toMeetState();
+        } finally {
+          client.close();
+        }
+      },
+    );
+    return _open(feed, feed.stateId);
+  }
+
+  /// Opens a roster the user imported for a meet not on LiftingCast.
+  Future<void> openRoster(RosterDraft draft) async {
+    await saveRoster(draft);
+    return _open(RosterFeed(draft), draft.id);
+  }
+
   Future<void> _open(MeetFeed feed, String id) async {
     await _sub?.cancel();
     _feed?.dispose();
     _feed = feed;
     meet = null;
+    _raw = null;
+    _scoringOverride = null;
     platformId = null;
     _orders.clear();
     error = null;
@@ -148,14 +196,18 @@ class MeetController extends ChangeNotifier {
     _feed?.dispose();
     _feed = null;
     meet = null;
+    _raw = null;
     _orders.clear();
     notifyListeners();
   }
 
-  void _onState(MeetState next) {
+  void _onState(MeetState raw) {
+    _raw = raw;
+    final next = _decorate(raw);
     final prev = meet;
     meet = next;
     _orders.clear();
+    _autoScout(next);
     platformId ??= _defaultPlatform(next);
     if (next.platform(platformId) == null) platformId = _defaultPlatform(next);
     if (prev != null) _diff(prev, next);
@@ -167,6 +219,140 @@ class MeetController extends ChangeNotifier {
       if (p.current != null) return p.id;
     }
     return m.platforms.isEmpty ? null : m.platforms.first.id;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Scouting and imported rosters
+
+  /// Formula picked by the user instead of the meet's own (null = meet's).
+  ScoringFormula? get scoringOverride => _scoringOverride;
+
+  void setScoring(ScoringFormula? f) {
+    _scoringOverride = f;
+    _redecorate();
+  }
+
+  bool get canScout => _raw != null && (_raw!.source == MeetSource.liftingCast || _raw!.source == MeetSource.roster);
+
+  /// Lifters scouted, still being looked up, and not on OpenPowerlifting.
+  int get scoutedCount => meet?.scouting.length ?? 0;
+  int get scoutPending => scout.pendingCount;
+  bool scoutMissing(Lifter l) => scout.isKnown(l.name) && !scout.isPending(l.name) && meet?.scouting[l.id] == null;
+
+  /// Looks up every lifter of the meet (or [ids]) on OpenPowerlifting.
+  Future<void> scoutLifters([Iterable<String>? ids]) async {
+    final m = meet;
+    if (m == null || !canScout) return;
+    final ls = ids == null ? m.lifters.values : [for (final id in ids) if (m.lifter(id) != null) m.lifter(id)!];
+    await scout.scout(ls.map((l) => l.name));
+  }
+
+  void _autoScout(MeetState m) {
+    if (!canScout || !m.notStarted) return;
+    final all = m.lifters.values.toList();
+    final names = all.length <= autoScoutLimit
+        ? all.map((l) => l.name)
+        : all.where((l) => watched.contains(l.id) || l.imported).map((l) => l.name);
+    unawaited(scout.scout(names));
+  }
+
+  /// Imported roster lifters for the meet [meetId].
+  List<RosterEntry> importedFor(String meetId) => _imports[meetId] ??= () {
+        final raw = _prefs?.getString('roster.import.$meetId');
+        if (raw == null) return <RosterEntry>[];
+        try {
+          return [for (final e in (jsonDecode(raw) as List).cast<Map<String, Object?>>()) RosterEntry.fromJson(e)];
+        } catch (_) {
+          return <RosterEntry>[];
+        }
+      }();
+
+  /// Adds lifters from a pasted or linked roster to the open meet.
+  Future<void> importRoster(List<RosterEntry> entries) async {
+    final m = _raw;
+    if (m == null) return;
+    final list = importedFor(m.id);
+    final have = {for (final e in list) RosterScout.normalize(e.name)};
+    list.addAll(entries.where((e) => have.add(RosterScout.normalize(e.name))));
+    await _prefs?.setString('roster.import.${m.id}', jsonEncode([for (final e in list) e.toJson()]));
+    _redecorate();
+    await scout.scout(entries.map((e) => e.name));
+  }
+
+  Future<void> clearImported() async {
+    final m = _raw;
+    if (m == null) return;
+    _imports[m.id] = [];
+    await _prefs?.remove('roster.import.${m.id}');
+    _redecorate();
+  }
+
+  /// Rosters saved for meets that are not on LiftingCast, newest first.
+  List<RosterDraft> get savedRosters {
+    final raw = _prefs?.getString('rosters.v1');
+    if (raw == null) return const [];
+    try {
+      return [for (final e in (jsonDecode(raw) as List).cast<Map<String, Object?>>()) RosterDraft.fromJson(e)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveRoster(RosterDraft draft) async {
+    final list = [draft, ...savedRosters.where((d) => d.id != draft.id)].take(20).toList();
+    await _prefs?.setString('rosters.v1', jsonEncode([for (final d in list) d.toJson()]));
+  }
+
+  Future<void> deleteRoster(String id) async {
+    final list = savedRosters.where((d) => d.id != id).toList();
+    await _prefs?.setString('rosters.v1', jsonEncode([for (final d in list) d.toJson()]));
+    notifyListeners();
+  }
+
+  void _redecorate() {
+    final raw = _raw;
+    if (raw == null) return;
+    meet = _decorate(raw);
+    _orders.clear();
+    notifyListeners();
+  }
+
+  /// Adds imported lifters, OpenPowerlifting scouting and the chosen
+  /// scoring formula to the feed's meet.
+  MeetState _decorate(MeetState raw) {
+    var lifters = raw.lifters;
+    final imported = importedFor(raw.id);
+    if (imported.isNotEmpty) {
+      final names = {for (final l in raw.lifters.values) RosterScout.normalize(l.name)};
+      final platform = raw.platforms.isEmpty ? 'roster' : raw.platforms.first.id;
+      lifters = {...lifters};
+      for (var i = 0; i < imported.length; i++) {
+        if (names.contains(RosterScout.normalize(imported[i].name))) continue;
+        lifters['imp$i'] = imported[i].toLifter('imp$i', 900 + i, platform);
+      }
+    }
+    final scouting = <String, ScoutLine>{};
+    if (raw.source == MeetSource.liftingCast || raw.source == MeetSource.roster) {
+      final date = LcMeetSummary.parseDate(raw.date, null) ?? DateTime.tryParse(raw.date) ?? DateTime.now();
+      for (final l in lifters.values) {
+        final line = scout.lineFor(l.name, gender: l.gender, equipment: l.equipment, meetDate: date);
+        if (line != null) scouting[l.id] = line;
+      }
+      if (lifters.values.any((l) => l.gender.isEmpty && (scouting[l.id]?.sex.isNotEmpty ?? false))) {
+        lifters = {
+          for (final e in lifters.entries)
+            e.key: e.value.gender.isEmpty && (scouting[e.key]?.sex.isNotEmpty ?? false)
+                ? e.value.copyWith(gender: scouting[e.key]!.sex)
+                : e.value,
+        };
+      }
+    }
+    if (identical(lifters, raw.lifters) && scouting.isEmpty && _scoringOverride == null) return raw;
+    return raw.copyWith(
+      lifters: identical(lifters, raw.lifters) ? null : lifters,
+      scoring: _scoringOverride,
+      scouting: scouting.isEmpty ? null : scouting,
+    );
   }
 
   void selectPlatform(String id) {
@@ -255,6 +441,7 @@ class MeetController extends ChangeNotifier {
 
   void toggleWatch(String id) {
     if (!watched.remove(id)) watched.add(id);
+    if (meet case final m?) _autoScout(m);
     if (primaryId == id && !watched.contains(id)) {
       primaryId = watched.isEmpty ? null : watched.first;
     }
@@ -371,6 +558,8 @@ class MeetController extends ChangeNotifier {
   void dispose() {
     _sub?.cancel();
     _feed?.dispose();
+    scout.removeListener(_redecorate);
+    scout.dispose();
     _events.close();
     super.dispose();
   }

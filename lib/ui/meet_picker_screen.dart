@@ -1,21 +1,28 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
+import 'package:flutter/services.dart' show rootBundle;
+
 import '../data/liftingcast_client.dart';
 import '../data/meet_directory.dart';
+import '../data/opl_meets.dart';
 import '../models/meet_models.dart';
 import '../state/replay_feed.dart';
 import 'app.dart';
+import 'opl_results_sheet.dart';
+import 'roster_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 class MeetPickerScreen extends StatefulWidget {
   const MeetPickerScreen({super.key, this.directory});
 
-  /// Injected in tests; otherwise built from LiftingCast's meet list.
+  /// Injected in tests; otherwise built from LiftingCast's meet list and
+  /// OpenPowerlifting (bundled index plus its latest meets).
   final MeetDirectory? directory;
 
   @override
@@ -24,12 +31,19 @@ class MeetPickerScreen extends StatefulWidget {
 
 class _MeetPickerScreenState extends State<MeetPickerScreen> {
   final _client = LiftingCastClient();
+  final _opl = OplMeetsClient();
   final _link = TextEditingController();
-  late final MeetDirectory _dir = widget.directory ?? MeetDirectory(fetch: _client.fetchMeets);
+  late final MeetDirectory _dir = widget.directory ??
+      MeetDirectory(
+        fetch: _client.fetchMeets,
+        loadIndex: () async => compute(OplMeetIndex.parse, await rootBundle.loadString('assets/opl_meets.tsv')),
+        fetchOplRecent: _opl.fetchRecent,
+      );
   Timer? _tick;
   String _q = '';
   MeetFilter _filter = MeetFilter.all;
   MeetBucket? _bucket;
+  int? _year;
   int _limit = 30;
 
   @override
@@ -47,6 +61,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
     _dir.removeListener(_changed);
     if (widget.directory == null) _dir.dispose();
     _client.close();
+    _opl.close();
     _link.dispose();
     super.dispose();
   }
@@ -71,11 +86,31 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
     return _dir.countIn(MeetBucket.today, query: _q, filter: _filter) > 0 ? MeetBucket.today : MeetBucket.past;
   }
 
+  int? get _yearFor => _activeBucket == MeetBucket.past ? _year : null;
+
+  void _openListing(MeetListing m) {
+    final c = MeetScope.read(context);
+    if (m.lc != null) {
+      c.openLiftingCast(m.lc!.id);
+    } else if (m.opl != null) {
+      showOplResults(context, m.opl!, directory: _dir);
+    }
+  }
+
+  void _replay(MeetListing m, Lift? from) {
+    final c = MeetScope.read(context);
+    if (m.lc != null) {
+      c.openReplay(m.lc!.id, startAt: from);
+    } else if (m.opl != null) {
+      c.openOplReplay(m.opl!, startAt: from);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = MeetScope.of(context);
     final bucket = _activeBucket;
-    final meets = _dir.list(bucket: bucket, query: _q, filter: _filter);
+    final meets = _dir.list(bucket: bucket, query: _q, filter: _filter, year: _yearFor);
     final busy = c.loading;
     return Scaffold(
       body: Stack(
@@ -83,7 +118,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
           const MeshBackground(),
           SafeArea(
             child: RefreshIndicator(
-              onRefresh: _dir.refresh,
+              onRefresh: () => _dir.refresh(all: true),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
@@ -118,7 +153,21 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                     subtitle: 'USAPL LA-2026-07 · Nov 14 · real LiftingCast attempts, lights and cards',
                     onTap: busy ? null : () => c.openReplay(ReplayFeed.lafayetteCollegiateCup),
                   ),
-                  SectionTitle('LiftingCast meets', trailing: _SyncStatus(dir: _dir)),
+                  const SizedBox(height: 10),
+                  _FeatureCard(
+                    icon: Icons.groups_rounded,
+                    color: LW.yellow,
+                    tint: LW.yellow,
+                    title: 'Scout a roster',
+                    subtitle: 'Paste names or a link to a line-up · each lifter\'s OpenPowerlifting history and forecast',
+                    onTap: busy ? null : () => showRosterImport(context),
+                  ),
+                  SectionTitle('Meets', trailing: _SyncStatus(dir: _dir)),
+                  Text(
+                    'Live from LiftingCast${_dir.oplCount > 0 ? ' · ${_fmtCount(_dir.oplCount)} past meets since ${_dir.oplSince.isEmpty ? 2016 : _dir.oplSince.substring(0, 4)} from OpenPowerlifting' : ''}',
+                    style: const TextStyle(color: LW.text3, fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
                   Glass(
                     padding: const EdgeInsets.all(12),
                     child: Row(
@@ -143,7 +192,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                   TextField(
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search_rounded),
-                      hintText: 'Search ${_dir.count > 0 ? '${_dir.count} ' : ''}meets (state, team, federation…)',
+                      hintText: 'Search ${_dir.count > 0 ? '${_fmtCount(_dir.count)} ' : ''}meets (name, federation, state…)',
                       border: const OutlineInputBorder(),
                     ),
                     onChanged: (v) => setState(() {
@@ -157,6 +206,27 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       children: [
+                        if (bucket == MeetBucket.past && _dir.years.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: PopupMenuButton<int>(
+                              tooltip: 'Year',
+                              initialValue: _year ?? 0,
+                              onSelected: (y) => setState(() {
+                                _year = y == 0 ? null : y;
+                                _limit = 30;
+                              }),
+                              itemBuilder: (_) => [
+                                const PopupMenuItem(value: 0, child: Text('All years')),
+                                for (final y in _dir.years) PopupMenuItem(value: y, child: Text('$y')),
+                              ],
+                              child: Chip(
+                                visualDensity: VisualDensity.compact,
+                                avatar: const Icon(Icons.calendar_month_rounded, size: 16),
+                                label: Text(_year == null ? 'All years' : '$_year'),
+                              ),
+                            ),
+                          ),
                         for (final f in MeetFilter.values)
                           Padding(
                             padding: const EdgeInsets.only(right: 6),
@@ -183,7 +253,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                           label: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
-                              '${b.label} ${_dir.loaded ? _dir.countIn(b, query: _q, filter: _filter) : ''}'.trim(),
+                              '${b.label} ${_dir.loaded ? _fmtCount(_dir.countIn(b, query: _q, filter: _filter, year: b == MeetBucket.past ? _year : null)) : ''}'.trim(),
                               maxLines: 1,
                             ),
                           ),
@@ -218,7 +288,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                         children: [
                           for (var i = 0; i < 6; i++)
                             _MeetRow(
-                              meet: LcMeetSummary(id: 'm$i', name: 'Loading meet name here', date: DateTime.now()),
+                              meet: MeetListing(id: 'm$i', name: 'Loading meet name here', date: DateTime.now()),
                               bucket: MeetBucket.past,
                             ),
                         ],
@@ -228,7 +298,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                     Glass(
                       child: Text(
                         _q.isEmpty && _filter == MeetFilter.all
-                            ? 'No ${bucket.label.toLowerCase()} meets on LiftingCast right now.'
+                            ? 'No ${bucket.label.toLowerCase()} meets right now.'
                             : 'No ${bucket.label.toLowerCase()} meets match. Try another tab.',
                         style: const TextStyle(color: LW.text2),
                       ),
@@ -238,15 +308,16 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                       _MeetRow(
                         meet: m,
                         bucket: bucket,
-                        isNew: _dir.isNew(m.id),
-                        savedOnly: _dir.isSavedOnly(m.id),
-                        onOpen: busy ? null : () => c.openLiftingCast(m.id),
-                        onReplay: busy ? null : (from) => c.openReplay(m.id, startAt: from),
+                        isNew: _dir.isNew(m),
+                        savedOnly: _dir.isSavedOnly(m),
+                        onOpen: busy || m.lc == null ? null : () => _openListing(m),
+                        onReplay: busy ? null : (from) => _replay(m, from),
+                        onResults: m.opl == null ? null : () => showOplResults(context, m.opl!, directory: _dir),
                       ),
                     if (meets.length > _limit)
                       TextButton(
                         onPressed: () => setState(() => _limit += 30),
-                        child: Text('Show more (${meets.length - _limit} left)'),
+                        child: Text('Show more (${_fmtCount(meets.length - _limit)} left)'),
                       ),
                   ],
                 ],
@@ -339,10 +410,10 @@ class _SyncStatus extends StatelessWidget {
           width: 34,
           height: 30,
           child: IconButton(
-            tooltip: 'Refresh now (auto every minute)',
+            tooltip: 'Refresh now (LiftingCast every minute, OpenPowerlifting every 6 hours)',
             padding: EdgeInsets.zero,
             iconSize: 18,
-            onPressed: dir.refreshing ? null : dir.refresh,
+            onPressed: dir.refreshing ? null : () => dir.refresh(all: true),
             icon: const Icon(Icons.refresh_rounded),
           ),
         ),
@@ -359,22 +430,30 @@ class _MeetRow extends StatelessWidget {
     this.savedOnly = false,
     this.onOpen,
     this.onReplay,
+    this.onResults,
   });
 
-  final LcMeetSummary meet;
+  final MeetListing meet;
   final MeetBucket bucket;
   final bool isNew;
   final bool savedOnly;
   final VoidCallback? onOpen;
   final void Function(Lift? from)? onReplay;
+  final VoidCallback? onResults;
 
   @override
   Widget build(BuildContext context) {
-    final replayable = bucket != MeetBucket.upcoming;
+    final replayable = bucket != MeetBucket.upcoming && meet.canReplay;
+    final details = [
+      meet.date == null ? 'Date not set' : relativeDate(meet.date!, DateTime.now()),
+      if (meet.federation.isNotEmpty) meet.federation,
+      if (meet.location.isNotEmpty) meet.location,
+      if (meet.lifters > 0) '${meet.lifters} lifters',
+    ].join(' · ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: GestureDetector(
-        onTap: onOpen,
+        onTap: onOpen ?? onResults,
         child: Glass(
           padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
           radius: 14,
@@ -392,9 +471,11 @@ class _MeetRow extends StatelessWidget {
                         if (isNew) const _Pill('NEW', LW.good),
                         if (bucket == MeetBucket.today) const _Pill('TODAY', LW.red),
                         if (savedOnly) const _Pill('SAVED', LW.text3),
+                        if (meet.lc == null) const _Pill('OPL', LW.accent2),
+                        if (meet.lc == null && !meet.oplReplayable) const _Pill('RESULTS', LW.text3),
                         Flexible(
                           child: Text(
-                            meet.date == null ? 'Date not set' : relativeDate(meet.date!, DateTime.now()),
+                            details,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: LW.text3, fontSize: 12),
@@ -416,17 +497,24 @@ class _MeetRow extends StatelessWidget {
                   icon: const Icon(Icons.replay_rounded, size: 18),
                   label: const Text('Replay'),
                 ),
-                PopupMenuButton<Lift>(
+                PopupMenuButton<String>(
                   tooltip: 'Replay from…',
                   enabled: onReplay != null,
                   icon: const Icon(Icons.more_vert_rounded, color: LW.text2, size: 20),
-                  onSelected: (from) => onReplay?.call(from),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: Lift.bench, child: Text('Replay from bench')),
-                    PopupMenuItem(value: Lift.deadlift, child: Text('Replay from deadlift')),
+                  onSelected: (v) => switch (v) {
+                    'bench' => onReplay?.call(Lift.bench),
+                    'deadlift' => onReplay?.call(Lift.deadlift),
+                    _ => onResults?.call(),
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'bench', child: Text('Replay from bench')),
+                    const PopupMenuItem(value: 'deadlift', child: Text('Replay from deadlift')),
+                    if (meet.opl != null) const PopupMenuItem(value: 'results', child: Text('Results (OpenPowerlifting)')),
                   ],
                 ),
-              ] else
+              ] else if (meet.lc == null && meet.opl != null)
+                TextButton(onPressed: onResults, child: const Text('Results'))
+              else
                 const Padding(
                   padding: EdgeInsets.only(right: 6),
                   child: Icon(Icons.chevron_right_rounded, color: LW.text3),
@@ -457,10 +545,15 @@ class _Pill extends StatelessWidget {
       );
 }
 
+/// 40986 → "40,986".
+String _fmtCount(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
 /// "Yesterday · 11/16/2026", "3 days ago · …", "In 4 days · …".
 String relativeDate(DateTime d, DateTime today) {
   final days = DateTime(today.year, today.month, today.day).difference(DateTime(d.year, d.month, d.day)).inDays;
   final date = '${d.month}/${d.day}/${d.year}';
+  // Older or further off than a few weeks: the date alone reads better.
+  if (days.abs() > 45) return date;
   if (days == 0) return 'Today · $date';
   if (days == 1) return 'Yesterday · $date';
   if (days > 1) return '$days days ago · $date';
