@@ -91,7 +91,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
   void _openListing(MeetListing m) {
     final c = MeetScope.read(context);
     if (m.lc != null) {
-      c.openLiftingCast(m.lc!.id);
+      c.openLiftingCast(m.lc!.id, opl: m.opl);
     } else if (m.opl != null) {
       showOplResults(context, m.opl!, directory: _dir);
     }
@@ -100,7 +100,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
   void _replay(MeetListing m, Lift? from) {
     final c = MeetScope.read(context);
     if (m.lc != null) {
-      c.openReplay(m.lc!.id, startAt: from);
+      c.openReplay(m.lc!.id, startAt: from, opl: m.opl);
     } else if (m.opl != null) {
       c.openOplReplay(m.opl!, startAt: from);
     }

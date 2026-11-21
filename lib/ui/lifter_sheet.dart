@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/openpowerlifting_client.dart';
 import '../engine/forecast.dart';
 import '../engine/scoring.dart';
+import '../engine/scoring_checks.dart';
 import '../models/card_rules.dart';
 import '../models/meet_models.dart';
 import '../state/meet_controller.dart';
@@ -181,6 +182,12 @@ class _LifterSheet extends StatelessWidget {
             ),
           ),
           _ForecastPanel(lifter: l),
+          for (final i in ScoringChecks.forLifter(meet, l))
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 4),
+              child: Text('${i.level == IssueLevel.warning ? '⚠' : 'ⓘ'} ${i.text}',
+                  style: TextStyle(color: i.level == IssueLevel.warning ? LW.yellow : LW.text3, fontSize: 12.5)),
+            ),
           if (meet.scouting[l.id] case final s?) _ScoutPanel(meet: meet, lifter: l, scout: s),
           if (qt != null) ...[
             const SectionTitle('Qualifying total'),

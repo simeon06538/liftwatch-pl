@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../engine/lifting_order.dart';
+import '../engine/scoring_checks.dart';
 import '../models/card_rules.dart';
 import '../models/meet_models.dart';
+import '../state/meet_controller.dart';
 import 'app.dart';
 import 'compare_sheet.dart';
 import 'format.dart';
 import 'roster_sheet.dart';
+import 'verification_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -21,6 +24,8 @@ class LiveScreen extends StatelessWidget {
     final c = MeetScope.of(context);
     final meet = c.meet!;
     final order = c.order;
+    // While a result is held on the card, the lifter up next is "on deck".
+    final held = c.heldResult(c.platformId) != null;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
       children: [
@@ -31,6 +36,7 @@ class LiveScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
             child: Text(meet.note, style: const TextStyle(color: LW.text3, fontSize: 11.5)),
           ),
+        const VerificationStrip(),
         if (meet.platforms.length > 1)
           SizedBox(
             height: 44,
@@ -54,9 +60,13 @@ class LiveScreen extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: _UpNext(entry: order.onDeck, label: 'ON DECK', color: LW.yellow)),
+            Expanded(child: _UpNext(entry: held ? order.current : order.onDeck, label: held ? 'UP NEXT' : 'ON DECK', color: LW.yellow)),
             const SizedBox(width: 12),
-            Expanded(child: _UpNext(entry: order.inTheHole, label: 'IN THE HOLE', color: const Color(0xFFFF9F43))),
+            Expanded(
+                child: _UpNext(
+                    entry: held ? order.onDeck : order.inTheHole,
+                    label: held ? 'ON DECK' : 'IN THE HOLE',
+                    color: const Color(0xFFFF9F43))),
           ],
         ),
         SectionTitle('Watching · lifters out',
@@ -103,6 +113,10 @@ class _PlatformCardState extends State<_PlatformCard> {
     final meet = c.meet!;
     final platform = c.platform;
     final entry = c.order.current;
+    final held = c.heldResult(platform?.id);
+    if (held != null && meet.lifter(held.ref.lifterId) != null) {
+      return _HeldResultCard(held: held, next: entry);
+    }
     if (platform == null || entry == null) {
       return const Glass(
         child: SizedBox(
@@ -228,6 +242,120 @@ class _PlatformCardState extends State<_PlatformCard> {
                       style: const TextStyle(color: LW.text2, fontSize: 13),
                     ),
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The attempt just decided, kept on the card for a few seconds after the
+/// scoring table moves on: its lights flash, the result and card reasons
+/// stay readable, and a bar counts down to the next lifter.
+class _HeldResultCard extends StatelessWidget {
+  const _HeldResultCard({required this.held, required this.next});
+  final HeldResult held;
+  final QueueEntry? next;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MeetScope.of(context);
+    final meet = c.meet!;
+    final lifter = meet.lifter(held.ref.lifterId)!;
+    final attempt = meet.attemptFor(held.ref);
+    final lights = held.lights;
+    final whites = lights.values.where((d) => d.good == true).length;
+    final good = lights.values.where((d) => d.decided).length == 3 ? whites >= 2 : (attempt?.isGood ?? false);
+    final cards = <CardColor>{for (final d in lights.values) ...d.cards};
+    final issues = ScoringChecks.forAttempt(meet, held.ref).where((i) => i.level == IssueLevel.warning).toList();
+    final now = DateTime.now();
+    final left = held.until.difference(now);
+    final n = next;
+    return Glass(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      borderColor: good ? LW.white.withValues(alpha: 0.6) : LW.red.withValues(alpha: 0.7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                onTap: () => openLifter(context, lifter),
+                child: LifterAvatar(lifter: lifter, size: 46, watched: c.watched.contains(lifter.id)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(lifter.name,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                    Text(
+                      '${held.ref.lift.label.toUpperCase()} · ATTEMPT ${held.ref.number}',
+                      style: const TextStyle(color: LW.accent2, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 1.1),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: LW.accent2.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text('RESULT',
+                    style: TextStyle(color: LW.accent2, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              ),
+            ],
+          ),
+          if (attempt?.weight != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(fmtW(meet, attempt!.weight!),
+                  style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900, height: 1.0, fontFeatures: LW.tabular)),
+            ),
+          const SizedBox(height: 14),
+          if (lights.isNotEmpty)
+            LightsRow(decisions: lights, size: 58)
+                .animate(key: ValueKey(held.ref), onPlay: (a) => a.repeat(reverse: true))
+                .fade(begin: 1, end: 0.45, duration: 400.ms),
+          const SizedBox(height: 10),
+          _ResultBanner(
+            key: ValueKey('held${held.ref}'),
+            good: good,
+            lift: held.ref.lift,
+            cards: cards,
+            jury: attempt?.juryOverride ?? false,
+          ),
+          for (final i in issues)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('⚠ ${i.text}', style: const TextStyle(color: LW.yellow, fontSize: 12)),
+            ),
+          const SizedBox(height: 12),
+          TweenAnimationBuilder<double>(
+            key: ValueKey('bar${held.ref}'),
+            tween: Tween(begin: held.remaining(now), end: 0),
+            duration: left.isNegative ? Duration.zero : left,
+            builder: (_, v, _) => ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: v,
+                minHeight: 5,
+                color: good ? LW.white : LW.red,
+                backgroundColor: LW.glassBorder,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            n == null
+                ? 'That was the last attempt on this platform.'
+                : 'Next: ${n.lifter.name} · ${n.lift.label} ${n.round}'
+                    '${n.weight == null ? '' : ' · ${n.estimated ? '~' : ''}${fmtW(meet, n.weight!)}'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: LW.text2, fontSize: 12.5),
           ),
         ],
       ),

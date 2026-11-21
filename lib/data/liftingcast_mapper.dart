@@ -240,12 +240,16 @@ class LiftingCastMapper {
     return 'Raw';
   }
 
+  /// The class the lifter weighed into; before weigh-ins, the class they
+  /// declared when entering. (The weigh-in decides the class: a lifter who
+  /// declared 82.5 and weighs 86.1 lifts in the 90s, as the official
+  /// results show.)
   static String _weightClass(
       Map<String, dynamic>? division, Object? classId, double? bw) {
     final classes = division?['weightClasses'];
     if (classes is Map) {
       final declared = classes[classId];
-      if (declared is Map && declared['name'] != null) {
+      if (bw == null && declared is Map && declared['name'] != null) {
         return '${declared['name']}';
       }
       if (bw != null) {
@@ -259,6 +263,7 @@ class LiftingCastMapper {
           if (bw <= (c['maxWeight'] as num)) return '${c['name']}';
         }
       }
+      if (declared is Map && declared['name'] != null) return '${declared['name']}';
     }
     return '';
   }

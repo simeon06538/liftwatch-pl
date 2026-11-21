@@ -13,7 +13,7 @@ and [docs/liftwatch-planning-session.png](docs/liftwatch-planning-session.png).
 
 | Tab | What it shows |
 |---|---|
-| **Live** | Lifter on the platform, bar weight and plate loading, clock, left / head / right lights with cards and the reason ("Red card: Depth"), jury overrides, on deck / in the hole, and "N out" for every watched lifter |
+| **Live** | Lifter on the platform, bar weight and plate loading, clock, left / head / right lights with cards and the reason ("Red card: Depth"), jury overrides, on deck / in the hole, and "N out" for every watched lifter. Each result stays on the card for 3 seconds with its lights flashing before the next lifter comes up |
 | **Order** | Full lifting order (weight → lot, round by round, flight by flight) with lifters-out positions, plus a scoreboard of every attempt, totals, places and Best Lifter points |
 | **Watch** | Your lifter (lifters out, next attempt, wait estimate, QT progress, Best Lifter chance) and rivals: the deadlift (or bench + deadlift) needed to pass each one. Ties go to the lighter lifter |
 | **Best** | Best Lifter race by the meet's formula (DOTS, IPF GL points, or % of world record for the Sheffield): each lifter's forecast, range (banked → every attempt good), win chance and status (clinched / leading / in the running / long shot / out of reach), plus the total each contender needs to pass the favourite. Split by gender, and by raw / equipped when a meet has both |
@@ -25,6 +25,47 @@ The lifter sheet adds every attempt with lights and card reasons, an attempt
 chart, Best Lifter points, the forecast (total, range, bomb risk), the
 scouted OpenPowerlifting history, the QT gap and an OpenPowerlifting lookup
 (with **Use … for the forecast** to link the right lifter by hand).
+
+### Results that stay readable
+
+Scoring tables move to the next lifter the moment a result is saved, so the
+lights used to vanish before the cards could be read. Now the decided
+attempt stays on the platform card for **3 seconds** (`MeetController.resultHold`):
+its three lights flash, the GOOD LIFT / NO LIFT banner lists each card's
+reason, a bar counts down, and "Next: …" names who is up (the cards below
+shift to UP NEXT / ON DECK). The hold ends early if the next attempt's first
+light comes in, so it never hides new lights. Lights seen live are kept for
+results saved without them.
+
+### Verification
+
+The line under the header on the Live tab (and the sheet it opens) shows how
+far the results on screen can be trusted:
+
+- **Full LiftingCast check**: every minute the whole meet is downloaded again
+  and compared with what the live feed delivered, by CouchDB revision. Missed
+  or late updates are applied and counted; older ones never overwrite newer.
+- **Scoring checks** (`lib/engine/scoring_checks.dart`): a saved result that
+  disagrees with its lights (unless the jury overturned it), a card on a white
+  light, an attempt lower than the one before, a weight that cannot be loaded,
+  a bodyweight over its class. Warnings also show on the held result and in
+  the lifter sheet.
+- **OpenPowerlifting cross-check** (`lib/data/opl_cross_check.dart`): an
+  independent record entered from the official results. Compares every
+  lifter's best lifts and total; lifters whose lifts match under another name
+  are paired ("listed as … on OpenPowerlifting"). Checked on the 2026 USAPL MD
+  Death by Iron: 56 of 56 lifters match.
+
+That check found a real bug: LiftWatch used the class a lifter declared at
+entry, but the weigh-in decides the class (OpenPowerlifting lists a lifter who
+declared 82.5 and weighed 86.1 in the 90s). Classes now come from bodyweight
+once lifters have weighed in, which also fixes places, rivals and QTs.
+
+Other live sources: IPF and EPF championships publish live scoresheets on
+[goodlift.info](https://goodlift.info/live.php) (20 s to 1 min behind); USAPL
+and Powerlifting America publish official results on their Lifting Database
+after a meet. Neither is read yet: GoodLift had no event running to test
+against, and the Sheffield and US meets run on LiftingCast.
 
 ### Best Lifter formulas
 

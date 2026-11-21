@@ -9,10 +9,13 @@ import '../data/demo_meet.dart';
 import '../data/liftingcast_client.dart';
 import '../data/roster_import.dart';
 import '../data/roster_scout.dart';
+import '../data/meet_directory.dart';
+import '../data/opl_cross_check.dart';
 import '../data/opl_meets.dart';
 import '../data/qualifying_totals.dart';
 import '../engine/lifting_order.dart';
 import '../engine/scoring.dart';
+import '../engine/scoring_checks.dart';
 import '../models/meet_models.dart';
 import 'meet_feed.dart';
 import 'replay_feed.dart';
@@ -37,6 +40,26 @@ class LiftersOutEvent extends MeetEvent {
 class QtHitEvent extends MeetEvent {
   const QtHitEvent(super.lifter, this.meet);
   final String meet;
+}
+
+/// A decided attempt kept on the platform card for a moment after the
+/// scoring table has moved on, so its lights and cards can be read.
+class HeldResult {
+  const HeldResult({required this.ref, required this.since, required this.until, required this.lights});
+
+  final AttemptRef ref;
+  final DateTime since;
+  final DateTime until;
+
+  /// The referees' lights (and cards) for that attempt.
+  final Map<RefPosition, RefDecision> lights;
+
+  /// 1 → 0 over the hold.
+  double remaining(DateTime now) {
+    final total = until.difference(since).inMilliseconds;
+    if (total <= 0) return 0;
+    return (until.difference(now).inMilliseconds / total).clamp(0.0, 1.0);
+  }
 }
 
 class QtTarget {
@@ -122,13 +145,14 @@ class MeetController extends ChangeNotifier {
   Future<void> openDemo({double speed = 1.0}) =>
       _open(DemoFeed(speed: speed), DemoMeetSimulator.meetId);
 
-  Future<void> openLiftingCast(String meetId) =>
-      _open(LiftingCastFeed(meetId), meetId);
+  /// [opl]: the meet on OpenPowerlifting, when known (for the results check).
+  Future<void> openLiftingCast(String meetId, {OplMeetRef? opl}) =>
+      _open(LiftingCastFeed(meetId), meetId, opl: opl);
 
   /// Replays a finished LiftingCast meet from its real attempts.
-  Future<void> openReplay(String meetId, {Lift? startAt, double speed = 1.0}) {
+  Future<void> openReplay(String meetId, {Lift? startAt, double speed = 1.0, OplMeetRef? opl}) {
     final feed = ReplayFeed(meetId, startAt: startAt, speed: speed);
-    return _open(feed, feed.stateId);
+    return _open(feed, feed.stateId, opl: opl);
   }
 
   /// Replays a past meet from its OpenPowerlifting attempts.
@@ -150,19 +174,29 @@ class MeetController extends ChangeNotifier {
     return _open(feed, feed.stateId);
   }
 
+  /// Opens any feed (tests use scripted ones).
+  @visibleForTesting
+  Future<void> openFeed(MeetFeed feed, String id) => _open(feed, id);
+
   /// Opens a roster the user imported for a meet not on LiftingCast.
   Future<void> openRoster(RosterDraft draft) async {
     await saveRoster(draft);
     return _open(RosterFeed(draft), draft.id);
   }
 
-  Future<void> _open(MeetFeed feed, String id) async {
+  Future<void> _open(MeetFeed feed, String id, {OplMeetRef? opl}) async {
     await _sub?.cancel();
     _feed?.dispose();
     _feed = feed;
     meet = null;
     _raw = null;
     _scoringOverride = null;
+    _oplRef = opl;
+    lastCrossCheck = null;
+    _held.clear();
+    _onPlatform.clear();
+    _lightsSeen.clear();
+    _issuesKey = null;
     platformId = null;
     _orders.clear();
     error = null;
@@ -207,6 +241,7 @@ class MeetController extends ChangeNotifier {
     final prev = meet;
     meet = next;
     _orders.clear();
+    _updateHolds(next);
     _autoScout(next);
     platformId ??= _defaultPlatform(next);
     if (next.platform(platformId) == null) platformId = _defaultPlatform(next);
@@ -219,6 +254,139 @@ class MeetController extends ChangeNotifier {
       if (p.current != null) return p.id;
     }
     return m.platforms.isEmpty ? null : m.platforms.first.id;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Holding a result on the platform card
+
+  /// How long a decided attempt stays on the platform card (lights
+  /// flashing) after the scoring table has moved to the next lifter.
+  static Duration resultHold = const Duration(seconds: 3);
+
+  final _held = <String, HeldResult>{};
+  final _onPlatform = <String, AttemptRef?>{};
+  final _lightsSeen = <AttemptRef, Map<RefPosition, RefDecision>>{};
+  final _refsAtHold = <String, Map<RefPosition, RefDecision>>{};
+  Timer? _holdTimer;
+
+  /// The decided attempt still shown on [platform], or null.
+  HeldResult? heldResult(String? platform) {
+    final h = _held[platform];
+    if (h == null || !DateTime.now().isBefore(h.until)) return null;
+    return h;
+  }
+
+  /// When the attempt at the top of a platform's order changes and the one
+  /// that left was decided, hold it for [resultHold]. The hold ends early
+  /// once the next attempt's first light comes in, so a hold never hides
+  /// new lights.
+  void _updateHolds(MeetState next) {
+    final now = DateTime.now();
+    for (final p in next.platforms) {
+      final cur = orderFor(p.id).current?.ref;
+      final decided = p.liveRefs.values.where((d) => d.decided).length;
+      if (p.current != null && decided == 3) {
+        _lightsSeen[p.current!] = p.liveRefs;
+        if (_lightsSeen.length > 40) _lightsSeen.remove(_lightsSeen.keys.first);
+      }
+      final was = _onPlatform[p.id];
+      _onPlatform[p.id] = cur;
+      final h = _held[p.id];
+      if (h != null && decided > 0 && !mapEquals(p.liveRefs, _refsAtHold[p.id])) {
+        _held.remove(p.id); // the next attempt is being judged
+      }
+      if (was == null || was == cur) continue;
+      final a = next.attemptFor(was);
+      if (a == null || !a.done || !a.declared) continue;
+      final saved = a.decisions.values.where((d) => d.decided).length == 3 ? a.decisions : null;
+      _held[p.id] = HeldResult(ref: was, since: now, until: now.add(resultHold), lights: saved ?? _lightsSeen[was] ?? const {});
+      _refsAtHold[p.id] = p.liveRefs;
+    }
+    final soonest = _held.values.map((h) => h.until).fold<DateTime?>(null, (m, u) => m == null || u.isBefore(m) ? u : m);
+    _holdTimer?.cancel();
+    if (soonest != null) {
+      _holdTimer = Timer(soonest.difference(now) + const Duration(milliseconds: 20), () {
+        _held.removeWhere((_, h) => !DateTime.now().isBefore(h.until));
+        _updateHolds(meet ?? next);
+        notifyListeners();
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Verification
+
+  OplMeetRef? _oplRef;
+
+  /// The latest comparison with OpenPowerlifting, if one was run.
+  CrossCheckResult? lastCrossCheck;
+
+  /// The live feed's own full checks (LiftingCast), or null.
+  FeedCheck? get feedCheck => _feed is FeedCheck ? _feed as FeedCheck : null;
+
+  /// The meet's own data (a replay from OpenPowerlifting has nothing
+  /// independent to be checked against there).
+  bool get canCrossCheck => meet != null && !meet!.id.startsWith('replay-opl-') && meet!.source != MeetSource.roster;
+
+  Object? _issuesKey;
+  List<ScoringIssue> _issues = const [];
+
+  /// Rule and consistency problems in the meet's results.
+  List<ScoringIssue> get issues {
+    final m = meet;
+    if (m == null) return const [];
+    if (!identical(_issuesKey, m.lifters)) {
+      _issuesKey = m.lifters;
+      _issues = ScoringChecks.run(m);
+    }
+    return _issues;
+  }
+
+  /// Compares the meet's results with its OpenPowerlifting page.
+  Future<CrossCheckResult> crossCheckOpl({OplMeetsClient? client}) async {
+    final m = meet;
+    if (m == null) throw OplException('No meet is open.');
+    final c = client ?? OplMeetsClient();
+    try {
+      final ref = _oplRef ?? await _findOnOpl(m, c);
+      if (ref == null) {
+        throw OplException('"${m.name}" is not on OpenPowerlifting yet. Results are usually added a few weeks after a meet.');
+      }
+      final path = await c.resolvePath(ref);
+      _oplRef = ref.withPath(path);
+      final page = await c.loadMeet(path);
+      lastCrossCheck = OplCrossCheck.compare(m, page);
+      notifyListeners();
+      return lastCrossCheck!;
+    } finally {
+      if (client == null) c.close();
+    }
+  }
+
+  /// OpenPowerlifting's federation code for a LiftingCast federation name.
+  static String oplFed(String federation) {
+    final f = federation.trim().toUpperCase();
+    if (f.contains('POWERLIFTING AMERICA')) return 'amp';
+    if (f == 'USA POWERLIFTING') return 'usapl';
+    return f.toLowerCase().replaceAll(RegExp(r'[^a-z0-9-]'), '');
+  }
+
+  Future<OplMeetRef?> _findOnOpl(MeetState m, OplMeetsClient c) async {
+    final date = LcMeetSummary.parseDate(m.date, null) ?? DateTime.tryParse(m.date);
+    final fed = oplFed(m.federation);
+    if (date == null || fed.isEmpty) return null;
+    OplMeetRef? best;
+    var bestScore = 0.0;
+    for (final r in await c.fetchList(fed, date.year)) {
+      final d = r.day;
+      if (d == null || d.difference(date).inDays.abs() > 2) continue;
+      final s = MeetDirectory.nameSimilarity(m.name, r.name);
+      if (s > bestScore) {
+        bestScore = s;
+        best = r;
+      }
+    }
+    return bestScore >= 0.5 ? best : null;
   }
 
   // ---------------------------------------------------------------------------
@@ -560,6 +728,7 @@ class MeetController extends ChangeNotifier {
     _feed?.dispose();
     scout.removeListener(_redecorate);
     scout.dispose();
+    _holdTimer?.cancel();
     _events.close();
     super.dispose();
   }

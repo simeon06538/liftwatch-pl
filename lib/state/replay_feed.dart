@@ -305,7 +305,9 @@ class ReplayFeed implements MeetFeed, SpeedControl {
       _schedule(pid, () {
         _reveal(e);
         _emit();
-        _schedule(pid, () => _pick(pid), _scaled(1300));
+        // The Live card holds the result for 3 s; the next lifter comes
+        // up as that ends.
+        _schedule(pid, () => _pick(pid), _scaled(2800));
       }, _scaled(700));
     }
   }
