@@ -82,7 +82,9 @@ class _OrderList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (newBlock)
-                SectionTitle('Flight ${e.lifter.flight} · ${e.lift.label} round ${e.round}'),
+                SectionTitle(c.hasSessions(order.platformId)
+                    ? '${c.sessionAndFlight(e.lifter)} · ${e.lift.label} round ${e.round}'
+                    : 'Flight ${e.lifter.flight} · ${e.lift.label} round ${e.round}'),
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: GestureDetector(

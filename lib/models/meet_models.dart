@@ -149,6 +149,7 @@ class Lifter {
     this.attempts = const {},
     this.isDemo = false,
     this.imported = false,
+    this.day = 1,
   });
 
   final String id;
@@ -179,6 +180,9 @@ class Lifter {
   /// meet's own entries.
   final bool imported;
 
+  /// Day of a multi-day meet this lifter lifts on (1 = first day).
+  final int day;
+
   List<Attempt> attemptsFor(Lift lift) => attempts[lift] ?? const [];
 
   Attempt? attempt(Lift lift, int number) {
@@ -206,6 +210,7 @@ class Lifter {
     double? bodyweight,
     String? gender,
     String? weightClass,
+    int? day,
   }) =>
       Lifter(
         id: id,
@@ -224,6 +229,7 @@ class Lifter {
         attempts: attempts ?? this.attempts,
         isDemo: isDemo,
         imported: imported,
+        day: day ?? this.day,
       );
 }
 
@@ -261,6 +267,7 @@ class PlatformState {
     this.clockLength = const Duration(seconds: 60),
     this.liveRefs = const {},
     this.barAndCollars = 25,
+    this.day = 1,
   });
 
   final String id;
@@ -277,6 +284,9 @@ class PlatformState {
 
   /// Bar plus collars, used for the plate-loading picture.
   final double barAndCollars;
+
+  /// Day of a multi-day meet this platform runs (merged day meets).
+  final int day;
 
   Duration clockRemaining(DateTime now) {
     if (clockState != ClockState.started || clockStartedAt == null) {
@@ -425,6 +435,38 @@ class ScoutLine {
   }
 }
 
+/// One day of a multi-day meet.
+class MeetDay {
+  const MeetDay({required this.number, this.date, this.sourceId = '', this.label = ''});
+
+  final int number;
+  final DateTime? date;
+
+  /// The LiftingCast meet for this day, when each day is its own meet.
+  final String sourceId;
+
+  /// "Day 2", or the name the meet gives it.
+  final String label;
+
+  String get title => label.isNotEmpty ? label : 'Day $number';
+}
+
+/// When a session lifts, from the meet's published schedule.
+class SessionInfo {
+  const SessionInfo({required this.day, required this.number, this.label = '', this.start});
+
+  final int day;
+  final int number;
+
+  /// The schedule's own name for it ("Primetime"), if any.
+  final String label;
+
+  /// Lifting begins (local time), when the schedule says.
+  final DateTime? start;
+
+  static String key(int day, int session) => '$day:$session';
+}
+
 class MeetState {
   const MeetState({
     required this.id,
@@ -440,6 +482,8 @@ class MeetState {
     this.worldRecords = const {},
     this.scouting = const {},
     this.note = '',
+    this.days = const [],
+    this.sessions = const {},
   });
 
   final String id;
@@ -466,6 +510,23 @@ class MeetState {
 
   /// Caveat about where the data came from, shown with the meet.
   final String note;
+
+  /// The meet's days when it runs over more than one (empty = one day).
+  final List<MeetDay> days;
+
+  /// Session schedule keyed by [SessionInfo.key].
+  final Map<String, SessionInfo> sessions;
+
+  bool get multiDay => days.length > 1;
+
+  SessionInfo? sessionInfo(int day, int session) => sessions[SessionInfo.key(day, session)];
+
+  /// "Session 3", "Day 2 · Session 1", "Primetime".
+  String sessionLabel(Lifter l) {
+    final info = sessionInfo(l.day, l.session);
+    final name = info != null && info.label.isNotEmpty ? info.label : 'Session ${l.session}';
+    return multiDay ? '${days.length >= l.day ? days[l.day - 1].title : 'Day ${l.day}'} · $name' : name;
+  }
 
   /// 'M|Raw|74', 'F|Equipped|84+'.
   static String recordKey(String gender, String equipment, String weightClass) {
@@ -496,6 +557,8 @@ class MeetState {
         worldRecords: worldRecords,
         scouting: scouting ?? this.scouting,
         note: note,
+        days: days,
+        sessions: sessions,
       );
 
   bool get isKg => units.toUpperCase() != 'LBS';

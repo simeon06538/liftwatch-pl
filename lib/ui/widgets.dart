@@ -244,14 +244,30 @@ class AttemptCell extends StatelessWidget {
 
 /// "3 OUT" style badge.
 class OutBadge extends StatelessWidget {
-  const OutBadge({super.key, required this.out, this.estimated = false, this.big = false});
+  const OutBadge({super.key, required this.out, this.estimated = false, this.big = false, this.session});
 
   final int? out;
   final bool estimated;
   final bool big;
 
+  /// Shown instead of a count when the lifter is in a later session
+  /// ("SESSION 4"): the count would run across a break.
+  final String? session;
+
   @override
   Widget build(BuildContext context) {
+    if (session != null) {
+      return Container(
+        padding: EdgeInsets.symmetric(horizontal: big ? 14 : 8, vertical: big ? 10 : 5),
+        decoration: BoxDecoration(
+          color: LW.text3.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(big ? 16 : 10),
+          border: Border.all(color: LW.text3.withValues(alpha: 0.45)),
+        ),
+        child: Text(session!.toUpperCase(),
+            style: TextStyle(color: LW.text2, fontWeight: FontWeight.w900, fontSize: big ? 14 : 10, letterSpacing: 1)),
+      );
+    }
     final color = switch (out) {
       0 => LW.good,
       1 => LW.yellow,

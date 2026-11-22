@@ -30,11 +30,19 @@ abstract class SpeedControl {
   set speed(double v);
 }
 
-/// Live feeds that check themselves against a full download of the meet.
+/// Live feeds that check themselves against the source.
 abstract class FeedCheck {
-  /// When the last change arrived, and when the last full check ran.
+  /// When the last change arrived.
   DateTime? get lastChange;
+
+  /// When the source last confirmed nothing newer exists (every second).
   DateTime? get lastCheck;
+
+  /// How often [lastCheck] runs.
+  Duration get quickEvery;
+
+  /// When the whole meet was last downloaded and compared.
+  DateTime? get lastFullCheck;
 
   /// Documents the full check found newer than the live feed had (missed
   /// or late updates it then applied), in total and in the last check.
@@ -79,24 +87,40 @@ class DemoFeed implements MeetFeed, SpeedControl {
 /// Follows a LiftingCast meet: full load, then the CouchDB `_changes`
 /// long-poll feed, reconnecting with backoff.
 ///
+/// Every [quickEvery] (one second) LiftingCast is also asked for anything
+/// changed since the last update seen, so a long poll that has silently
+/// stalled (common on mobile networks) costs at most a second; with
+/// nothing new, the answer is a few bytes.
+///
 /// Every [checkEvery] the whole meet is downloaded again and compared with
 /// what the feed delivered, by CouchDB revision: anything newer (a change
-/// the long poll missed or delivered late) is applied and counted, so a
-/// dropped update can never leave a wrong result on screen for long.
+/// both missed) is applied and counted. Older revisions never overwrite
+/// newer ones, whichever path delivers them.
 class LiftingCastFeed implements MeetFeed, FeedCheck {
-  LiftingCastFeed(this.meetId, {LiftingCastClient? client, this.checkEvery = const Duration(seconds: 60)})
-      : _client = client ?? LiftingCastClient();
+  LiftingCastFeed(
+    this.meetId, {
+    LiftingCastClient? client,
+    this.checkEvery = const Duration(seconds: 60),
+    this.quickEvery = const Duration(seconds: 1),
+  }) : _client = client ?? LiftingCastClient();
 
   final String meetId;
   final LiftingCastClient _client;
   final Duration checkEvery;
+  @override
+  final Duration quickEvery;
   Timer? _checkTimer;
+  Timer? _quickTimer;
   bool _checking = false;
+  bool _quickRunning = false;
+  String? _quickSeq;
 
   @override
   DateTime? lastChange;
   @override
   DateTime? lastCheck;
+  @override
+  DateTime? lastFullCheck;
   @override
   int corrections = 0;
   @override
@@ -128,10 +152,54 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
     final (docs, seq) = await _client.loadMeet(meetId);
     _docs.addAll(docs);
     _status = 'Live';
-    lastCheck = DateTime.now();
+    lastCheck = lastFullCheck = DateTime.now();
+    _quickSeq = seq;
     _publish();
     unawaited(_follow(seq));
     _checkTimer = Timer.periodic(checkEvery, (_) => checkNow());
+    _quickTimer = Timer.periodic(quickEvery, (_) => quickCheck());
+  }
+
+  /// Asks LiftingCast for anything changed since the last update seen.
+  Future<void> quickCheck() async {
+    if (_quickRunning || _disposed || _quickSeq == null) return;
+    _quickRunning = true;
+    try {
+      final (changes, next) = await _client.changesSince(meetId, _quickSeq!);
+      if (_disposed) return;
+      _quickSeq = next;
+      lastCheck = DateTime.now();
+      checkError = null;
+      final applied = changes.isNotEmpty && _apply(changes);
+      if (applied) lastChange = lastCheck;
+      // Answering every second means the meet is live, even while the
+      // long poll reconnects.
+      final wasDown = _status != 'Live';
+      _status = 'Live';
+      if (applied || wasDown) _publish();
+    } catch (e) {
+      checkError = '$e';
+    } finally {
+      _quickRunning = false;
+    }
+  }
+
+  /// Applies changed documents, newest revision wins. True when any applied.
+  bool _apply(List<Map<String, dynamic>> changes) {
+    var any = false;
+    for (final doc in changes) {
+      final id = doc['_id'] as String;
+      if (doc['_deleted'] == true) {
+        any = _docs.remove(id) != null || any;
+        continue;
+      }
+      final mine = _docs[id];
+      if (mine != null && _revNumber(doc['_rev']) <= _revNumber(mine['_rev'])) continue;
+      _trackClock(id, doc);
+      _docs[id] = doc;
+      any = true;
+    }
+    return any;
   }
 
   @override
@@ -152,7 +220,7 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
       }
       lastCorrections = fixed;
       corrections += fixed;
-      lastCheck = DateTime.now();
+      lastCheck = lastFullCheck = DateTime.now();
       checkError = null;
       if (fixed > 0) _publish();
     } catch (e) {
@@ -178,19 +246,11 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
           _publish();
         }
         if (changes.isEmpty) continue;
-        lastChange = DateTime.now();
-        for (final doc in changes) {
-          final id = doc['_id'] as String;
-          // A full check may already have applied a newer revision.
-          if (doc['_deleted'] != true && _revNumber(doc['_rev']) < _revNumber(_docs[id]?['_rev'])) continue;
-          if (doc['_deleted'] == true) {
-            _docs.remove(id);
-          } else {
-            _trackClock(id, doc);
-            _docs[id] = doc;
-          }
+        // The 1-second check may already have applied these.
+        if (_apply(changes)) {
+          lastChange = DateTime.now();
+          _publish();
         }
-        _publish();
       } catch (_) {
         if (_disposed) return;
         _status = 'Reconnecting…';
@@ -224,6 +284,7 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
   void dispose() {
     _disposed = true;
     _checkTimer?.cancel();
+    _quickTimer?.cancel();
     _states.close();
     _client.close();
   }

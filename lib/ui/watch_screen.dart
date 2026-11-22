@@ -116,6 +116,7 @@ class _PrimaryCard extends StatelessWidget {
     final out = c.liftersOut(lifter);
     final next = c.nextFor(lifter);
     final est = c.orderFor(lifter.platformId).isEstimate(lifter.id);
+    final later = c.laterSession(lifter);
     final qt = c.qtNeed(lifter);
     final total = Scoring.total(lifter);
     final projected = Scoring.projected(lifter);
@@ -140,6 +141,9 @@ class _PrimaryCard extends StatelessWidget {
                       Text(lifter.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
                       Text('${lifter.team} · ${lifter.weightClass} kg ${lifter.equipment} · ${lifter.division}',
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: LW.text2, fontSize: 12.5)),
+                      if (c.hasSessions(lifter.platformId))
+                        Text(c.sessionAndFlight(lifter),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: LW.text3, fontSize: 12)),
                     ],
                   ),
                 ),
@@ -149,7 +153,7 @@ class _PrimaryCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                OutBadge(out: out, estimated: est, big: true)
+                OutBadge(out: out, estimated: est, big: true, session: later?.label)
                     .animate(key: ValueKey(out))
                     .scale(begin: const Offset(0.9, 0.9), duration: 250.ms, curve: Curves.easeOutBack),
                 const SizedBox(width: 12),
@@ -163,7 +167,9 @@ class _PrimaryCard extends StatelessWidget {
                             : 'Next: ${next.label} · ${next.weight == null ? 'TBD' : fmtW(meet, next.weight!)}',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      if (out != null && out > 0)
+                      if (later != null)
+                        Text(later.detail, style: const TextStyle(color: LW.text2, fontSize: 12.5))
+                      else if (out != null && out > 0)
                         Text('About ${LiftingOrder.estimateWait(out).inMinutes} min away',
                             style: const TextStyle(color: LW.text2, fontSize: 12.5)),
                     ],
@@ -351,7 +357,7 @@ class _RivalTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                  OutBadge(out: out, estimated: c.orderFor(r.platformId).isEstimate(r.id)),
+                  OutBadge(out: out, estimated: c.orderFor(r.platformId).isEstimate(r.id), session: c.laterSession(r)?.label),
                   IconButton(
                     tooltip: 'Compare head to head',
                     visualDensity: VisualDensity.compact,

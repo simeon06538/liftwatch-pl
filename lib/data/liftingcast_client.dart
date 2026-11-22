@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'meet_schedule.dart';
+
 /// A meet listed on liftingcast.com.
 class LcMeetSummary {
   const LcMeetSummary({required this.id, required this.name, this.date});
@@ -103,6 +105,41 @@ class LiftingCastClient {
           'timeout': '${timeout.inMilliseconds}',
         }))
         .timeout(timeout + const Duration(seconds: 15));
+    _check(res, 'changes');
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final changed = <Map<String, dynamic>>[];
+    for (final r in (body['results'] as List? ?? const []).cast<Map>()) {
+      if (r['deleted'] == true) {
+        changed.add({'_id': r['id'], '_deleted': true});
+      } else if (r['doc'] is Map<String, dynamic>) {
+        changed.add(r['doc'] as Map<String, dynamic>);
+      }
+    }
+    return (changed, '${body['last_seq'] ?? since}');
+  }
+
+  /// The meet's published schedule (its registration description), or
+  /// null when it has none. One small request: only the entry document.
+  Future<MeetSchedule?> fetchSchedule(String meetId, DateTime start) async {
+    final res = await _client
+        .get(_db(meetId, '_all_docs', {'include_docs': 'true', 'startkey': '"e"', 'endkey': '"f"'}))
+        .timeout(const Duration(seconds: 15));
+    _check(res, 'schedule');
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    for (final row in (body['rows'] as List? ?? const []).cast<Map>()) {
+      final doc = row['doc'];
+      if (doc is Map && '${doc['_id']}'.startsWith('e') && doc['description'] is String) {
+        return MeetSchedule.parse(doc['description'] as String, start);
+      }
+    }
+    return null;
+  }
+
+  /// Everything changed after [since], answered at once (no waiting).
+  Future<(List<Map<String, dynamic>>, String)> changesSince(String meetId, String since) async {
+    final res = await _client
+        .get(_db(meetId, '_changes', {'since': since, 'include_docs': 'true'}))
+        .timeout(const Duration(seconds: 8));
     _check(res, 'changes');
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     final changed = <Map<String, dynamic>>[];

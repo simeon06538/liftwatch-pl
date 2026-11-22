@@ -208,6 +208,9 @@ class _PlatformCardState extends State<_PlatformCard> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (c.hasSessions(platform.id))
+                    Text(c.sessionAndFlight(lifter).toUpperCase(),
+                        style: const TextStyle(color: LW.text3, fontWeight: FontWeight.w800, fontSize: 10.5, letterSpacing: 1.2)),
                   Text('${entry.lift.label.toUpperCase()} · ATTEMPT ${entry.round}${entry.estimated && entry.weight != null ? ' · ESTIMATE' : ''}',
                       style: const TextStyle(color: LW.accent2, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 1.3)),
                   Text(
@@ -465,6 +468,7 @@ class _WatchedStrip extends StatelessWidget {
           final out = c.liftersOut(l);
           final next = c.nextFor(l);
           final est = c.orderFor(l.platformId).isEstimate(l.id);
+          final later = c.laterSession(l);
           return GestureDetector(
             onTap: () => openLifter(context, l),
             child: SizedBox(
@@ -490,7 +494,7 @@ class _WatchedStrip extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: OutBadge(out: out, estimated: est, big: true)
+                      child: OutBadge(out: out, estimated: est, big: true, session: later?.label)
                           .animate(key: ValueKey(out))
                           .shimmer(duration: 700.ms, color: Colors.white24),
                     ),
@@ -498,8 +502,10 @@ class _WatchedStrip extends StatelessWidget {
                     Text(
                       next == null
                           ? 'Finished'
-                          : '${next.lift.short}${next.round} ${next.weight == null ? 'TBD' : fmtW(c.meet!, next.weight!)}'
-                              '${out != null && out > 0 ? ' · ~${LiftingOrder.estimateWait(out).inMinutes}m' : ''}',
+                          : later != null
+                              ? later.detail
+                              : '${next.lift.short}${next.round} ${next.weight == null ? 'TBD' : fmtW(c.meet!, next.weight!)}'
+                                  '${out != null && out > 0 ? ' · ~${LiftingOrder.estimateWait(out).inMinutes}m' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: LW.text2, fontSize: 12, fontFeatures: LW.tabular),

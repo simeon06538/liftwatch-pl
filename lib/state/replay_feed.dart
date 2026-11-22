@@ -230,6 +230,8 @@ class ReplayFeed implements MeetFeed, SpeedControl {
         scoring: _full.scoring,
         worldRecords: _full.worldRecords,
         note: _full.note,
+        days: _full.days,
+        sessions: _full.sessions,
         lifters: {
           // Copy the working lists so each emitted snapshot stays immutable.
           for (final l in _full.lifters.values)

@@ -295,6 +295,51 @@ void main() {
       expect(LiftingCastMapper.map('mcls', docs(null)).lifter('lkh')!.weightClass, '82.5');
     });
 
+    test('LiftingCast is asked every second, so a stalled live connection costs at most a second', () async {
+      final docs = <Map<String, Object?>>[
+        {'_id': 'mq', '_rev': '1-a', 'name': 'Quick Test', 'units': 'KG'},
+        {'_id': 'lq', '_rev': '1-a', 'name': 'Quinn Q', 'gender': 'MALE', 'platformId': 'pq'},
+        {'_id': 'pq', '_rev': '1-a', 'name': '1'},
+        {'_id': 'a1s-lq', '_rev': '1-a', 'lifterId': 'lq', 'liftName': 'squat', 'attemptNumber': '1', 'weight': 180},
+      ];
+      final quickSince = <String>[];
+      var served = false;
+      final client = LiftingCastClient(
+        couchUrl: 'https://couch.test',
+        client: MockClient((r) async {
+          if (!r.url.path.endsWith('/_changes')) {
+            return http.Response(jsonEncode({'update_seq': '7', 'rows': [for (final d in docs) {'id': d['_id'], 'doc': d}]}), 200);
+          }
+          if (r.url.queryParameters['feed'] == 'longpoll') {
+            // A long poll that never answers (a stalled connection).
+            await Future<void>.delayed(const Duration(seconds: 2));
+            return http.Response(jsonEncode({'results': [], 'last_seq': '7'}), 200);
+          }
+          quickSince.add(r.url.queryParameters['since']!);
+          final results = served
+              ? []
+              : [
+                  {
+                    'id': 'a1s-lq',
+                    'doc': {'_id': 'a1s-lq', '_rev': '2-b', 'lifterId': 'lq', 'liftName': 'squat', 'attemptNumber': '1', 'weight': 180, 'result': 'good'},
+                  },
+                ];
+          served = true;
+          return http.Response(jsonEncode({'results': results, 'last_seq': '8'}), 200);
+        }),
+      );
+      final feed = LiftingCastFeed('mq', client: client, checkEvery: const Duration(hours: 1), quickEvery: const Duration(milliseconds: 40));
+      await feed.start();
+      expect(feed.current!.lifter('lq')!.attempt(Lift.squat, 1)!.done, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(feed.current!.lifter('lq')!.attempt(Lift.squat, 1)!.isGood, isTrue);
+      expect(quickSince.first, '7'); // from the seq of the initial load
+      expect(quickSince.skip(1).every((s) => s == '8'), isTrue); // then only what is newer
+      expect(feed.lastCheck!.isAfter(feed.lastFullCheck!), isTrue);
+      expect(feed.corrections, 0); // caught by the quick check, not a missed update
+      feed.dispose();
+    });
+
     test('federation names map to OpenPowerlifting codes', () {
       expect(MeetController.oplFed('USAPL'), 'usapl');
       expect(MeetController.oplFed('Powerlifting America'), 'amp');
@@ -336,7 +381,7 @@ void main() {
           return http.Response(jsonEncode(all()), 200);
         }),
       );
-      final feed = LiftingCastFeed('mlive', client: client, checkEvery: const Duration(hours: 1));
+      final feed = LiftingCastFeed('mlive', client: client, checkEvery: const Duration(hours: 1), quickEvery: const Duration(hours: 1));
       final states = <MeetState>[];
       feed.states.listen(states.add);
       await feed.start();

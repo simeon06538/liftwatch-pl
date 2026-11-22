@@ -1,4 +1,6 @@
 import '../models/meet_models.dart';
+import 'liftingcast_client.dart';
+import 'meet_schedule.dart';
 
 /// Turns LiftingCast CouchDB documents into a [MeetState].
 ///
@@ -23,6 +25,7 @@ class LiftingCastMapper {
     final platformDocs = <Map<String, dynamic>>[];
     final refDocs = <Map<String, dynamic>>[];
     var records = const <String, double>{};
+    Map<String, dynamic>? entryDoc;
 
     for (final entry in docs.entries) {
       final id = entry.key;
@@ -43,6 +46,8 @@ class LiftingCastMapper {
           refDocs.add(doc);
         case 'c' when id == 'crecords':
           records = worldRecordTotals(doc['data']);
+        case 'e':
+          entryDoc ??= doc;
       }
     }
 
@@ -137,6 +142,18 @@ class LiftingCastMapper {
 
     final name = (meetDoc?['name'] as String? ?? 'LiftingCast meet').trim();
     final federation = _federation(meetDoc?['federation'] as String?);
+
+    // Days and session times from the published schedule (LiftingCast has
+    // one date per meet and none per session).
+    final start = LcMeetSummary.parseDate(meetDoc?['date'] as String?, meetDoc?['dateFormat'] as String?);
+    final description = entryDoc?['description'];
+    final schedule = start != null && description is String ? MeetSchedule.parse(description, start) : null;
+    if (schedule != null && schedule.multiDay) {
+      lifters.updateAll((_, l) => switch (schedule.sessions[l.session]?.day) {
+            final d? when d != l.day => _withDay(l, d),
+            _ => l,
+          });
+    }
     return MeetState(
       id: meetId,
       name: name,
@@ -149,8 +166,17 @@ class LiftingCastMapper {
       updatedAt: DateTime.now(),
       worldRecords: records,
       scoring: ScoringFormulaX.forMeet(name, federation, hasRecords: records.isNotEmpty),
+      days: schedule != null && schedule.multiDay
+          ? [for (var i = 0; i < schedule.days.length; i++) MeetDay(number: i + 1, date: schedule.days[i], sourceId: meetId)]
+          : const [],
+      sessions: {
+        if (schedule != null)
+          for (final s in schedule.sessions.values) SessionInfo.key(schedule.multiDay ? s.day : 1, s.number): s,
+      },
     );
   }
+
+  static Lifter _withDay(Lifter l, int day) => l.copyWith(day: day);
 
   /// World record totals (kg) from the meet's `crecords` document:
   /// `data[GENDER][RAW|EQUIPPED][tested][division][class].FP.T.W`.

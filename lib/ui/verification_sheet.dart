@@ -11,10 +11,10 @@ import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-String _ago(DateTime? t) {
+String _ago(DateTime? t, {int nowWithin = 5}) {
   if (t == null) return 'not yet';
   final d = DateTime.now().difference(t);
-  if (d.inSeconds < 5) return 'just now';
+  if (d.inSeconds < nowWithin) return 'just now';
   if (d.inMinutes < 1) return '${d.inSeconds} s ago';
   if (d.inHours < 1) return '${d.inMinutes} min ago';
   return '${d.inHours} h ago';
@@ -29,8 +29,8 @@ class VerificationStrip extends StatefulWidget {
 }
 
 class _VerificationStripState extends State<VerificationStrip> {
-  // Keeps "checked 20 s ago" current between meet updates.
-  late final Timer _tick = Timer.periodic(const Duration(seconds: 5), (_) {
+  // Keeps "checked just now" honest between meet updates.
+  late final Timer _tick = Timer.periodic(const Duration(seconds: 1), (_) {
     if (mounted) setState(() {});
   });
 
@@ -53,12 +53,18 @@ class _VerificationStripState extends State<VerificationStrip> {
     if (meet == null || meet.source == MeetSource.demo || meet.source == MeetSource.roster) return const SizedBox.shrink();
     final check = c.feedCheck;
     final warnings = c.issues.where((i) => i.level == IssueLevel.warning).length;
+    // Checked every second; a few seconds without an answer is worth showing.
+    final stale = check != null &&
+        (check.lastCheck == null || DateTime.now().difference(check.lastCheck!) > check.quickEvery * 5);
     final parts = [
-      if (check != null) 'LiftingCast checked ${_ago(check.lastCheck)}',
+      if (check != null)
+        stale
+            ? 'LiftingCast not answering · last check ${_ago(check.lastCheck, nowWithin: 2)}'
+            : 'LiftingCast checked ${_ago(check.lastCheck, nowWithin: 2)}',
       if (check != null && check.corrections > 0) '${check.corrections} missed update${check.corrections == 1 ? '' : 's'} fixed',
       warnings == 0 ? 'results add up' : '$warnings to check',
     ];
-    final ok = warnings == 0 && (check?.checkError == null);
+    final ok = warnings == 0 && !stale;
     return Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 4),
       child: InkWell(
@@ -133,12 +139,15 @@ class _VerificationSheetState extends State<VerificationSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Last change ${_ago(check.lastChange)} · full check ${_ago(check.lastCheck)}',
+                  Text(
+                      'Checked ${_ago(check.lastCheck, nowWithin: 2)} · last change ${_ago(check.lastChange)} · '
+                      'full check ${_ago(check.lastFullCheck)}',
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(
-                    'Every minute LiftWatch downloads the whole meet from LiftingCast again and compares it with the '
-                    'live updates it received. ${check.corrections == 0 ? 'Nothing has been missed so far.' : '${check.corrections} update${check.corrections == 1 ? ' was' : 's were'} missed or late and ${check.corrections == 1 ? 'has' : 'have'} been applied.'}',
+                    'Every second LiftWatch asks LiftingCast for anything newer than what is on screen, so a stalled '
+                    'live connection costs at most a second. Every minute it also downloads the whole meet again and '
+                    'compares it with the updates it received. ${check.corrections == 0 ? 'Nothing has been missed so far.' : '${check.corrections} update${check.corrections == 1 ? ' was' : 's were'} missed and ${check.corrections == 1 ? 'has' : 'have'} been applied.'}',
                     style: const TextStyle(color: LW.text2, fontSize: 12.5),
                   ),
                   if (check.checkError != null)

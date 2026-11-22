@@ -18,6 +18,7 @@ import '../engine/scoring.dart';
 import '../engine/scoring_checks.dart';
 import '../models/meet_models.dart';
 import 'meet_feed.dart';
+import 'multi_day_feed.dart';
 import 'replay_feed.dart';
 
 /// Something worth a toast: an attempt result or a watched lifter moving up.
@@ -59,6 +60,38 @@ class HeldResult {
     final total = until.difference(since).inMilliseconds;
     if (total <= 0) return 0;
     return (until.difference(now).inMilliseconds / total).clamp(0.0, 1.0);
+  }
+}
+
+/// A lifter whose next attempt is in a session (or day) after the one
+/// their platform is running: "lifters out" would only count attempts
+/// across a break, so the session and its start are shown instead.
+class LaterSession {
+  const LaterSession({required this.label, this.start, this.dayDate, this.after = ''});
+
+  /// "Session 4", "Day 2 · Session 1", "Primetime".
+  final String label;
+
+  /// Lifting begins, when the schedule says.
+  final DateTime? start;
+
+  /// The lifter's day, when it is a later day.
+  final DateTime? dayDate;
+
+  /// "Session 3": what has to finish first.
+  final String after;
+
+  static const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  /// "Starts Sun 2:00 PM", "Sun", "After session 3".
+  String get detail {
+    final s = start;
+    if (s != null) {
+      final h = s.hour % 12 == 0 ? 12 : s.hour % 12;
+      return 'Starts ${_wd[s.weekday - 1]} $h:${s.minute.toString().padLeft(2, '0')} ${s.hour < 12 ? 'AM' : 'PM'}';
+    }
+    if (dayDate != null) return '${_wd[dayDate!.weekday - 1]} ${dayDate!.month}/${dayDate!.day}';
+    return after.isEmpty ? 'Later session' : 'After ${after.toLowerCase()}';
   }
 }
 
@@ -174,6 +207,16 @@ class MeetController extends ChangeNotifier {
     return _open(feed, feed.stateId);
   }
 
+  /// Opens a meet LiftingCast splits into one meet per day, as one meet.
+  Future<void> openMultiDay({required String name, required List<LcMeetSummary> days, OplMeetRef? opl}) {
+    final sources = [
+      for (var i = 0; i < days.length; i++)
+        DaySource(meetId: days[i].id, number: MeetDirectory.dayOf(days[i].name)?.$2 ?? i + 1, date: days[i].date),
+    ]..sort((a, b) => a.number.compareTo(b.number));
+    final id = 'days:${sources.first.meetId}';
+    return _open(MultiDayFeed(id: id, name: name, days: sources), id, opl: opl);
+  }
+
   /// Opens any feed (tests use scripted ones).
   @visibleForTesting
   Future<void> openFeed(MeetFeed feed, String id) => _open(feed, id);
@@ -249,9 +292,24 @@ class MeetController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The platform lifting now; else the first with lifting left (a
+  /// finished day's platforms keep their last attempt as "current").
   String? _defaultPlatform(MeetState m) {
     for (final p in m.platforms) {
-      if (p.current != null) return p.id;
+      if (p.current != null && orderFor(p.id).current != null) return p.id;
+    }
+    for (final p in m.platforms) {
+      if (orderFor(p.id).current != null) return p.id;
+    }
+    // Nothing to lift anywhere: today's platforms of a multi-day meet.
+    final now = DateTime.now();
+    for (final d in m.days) {
+      final date = d.date;
+      if (date != null && date.year == now.year && date.month == now.month && date.day == now.day) {
+        for (final p in m.platforms) {
+          if (p.day == d.number) return p.id;
+        }
+      }
     }
     return m.platforms.isEmpty ? null : m.platforms.first.id;
   }
@@ -311,6 +369,46 @@ class MeetController extends ChangeNotifier {
         notifyListeners();
       });
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sessions and days
+
+  /// The lifter at the top of a platform's order (the attempt being lifted
+  /// or the next one, across a break between sessions).
+  Lifter? runningLifter(String? platform) => orderFor(platform).current?.lifter;
+
+  /// Non-null when [l]'s next attempt is in a later session or on a later
+  /// day than what their platform is lifting now.
+  LaterSession? laterSession(Lifter l) {
+    final m = meet;
+    if (m == null || nextFor(l) == null) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final dayDate = m.days.length >= l.day ? m.days[l.day - 1].date : null;
+    final laterDay = dayDate != null && DateTime(dayDate.year, dayDate.month, dayDate.day).isAfter(today);
+    final run = runningLifter(l.platformId);
+    final laterSession = run != null &&
+        run.id != l.id &&
+        (l.day > run.day || (l.day == run.day && l.session > run.session));
+    if (!laterDay && !laterSession) return null;
+    return LaterSession(
+      label: m.sessionLabel(l),
+      start: m.sessionInfo(l.day, l.session)?.start,
+      dayDate: laterDay ? dayDate : null,
+      after: run == null ? '' : m.sessionLabel(run),
+    );
+  }
+
+  /// "Session 3 · Flight A" (with the day for multi-day meets).
+  String sessionAndFlight(Lifter l) => '${meet?.sessionLabel(l) ?? 'Session ${l.session}'} · Flight ${l.flight}';
+
+  /// The platform runs more than one session (or the meet more than one day).
+  bool hasSessions(String? platform) {
+    final m = meet;
+    if (m == null) return false;
+    if (m.multiDay) return true;
+    return {for (final l in m.lifters.values) if (platform == null || l.platformId == platform) l.session}.length > 1;
   }
 
   // ---------------------------------------------------------------------------

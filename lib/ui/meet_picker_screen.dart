@@ -38,6 +38,7 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
         fetch: _client.fetchMeets,
         loadIndex: () async => compute(OplMeetIndex.parse, await rootBundle.loadString('assets/opl_meets.tsv')),
         fetchOplRecent: _opl.fetchRecent,
+        probeEndDate: (id, start) async => (await _client.fetchSchedule(id, start))?.endDate,
       );
   Timer? _tick;
   String _q = '';
@@ -90,16 +91,20 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
 
   void _openListing(MeetListing m) {
     final c = MeetScope.read(context);
-    if (m.lc != null) {
+    if (m.days.length > 1) {
+      c.openMultiDay(name: m.name, days: m.days, opl: m.opl);
+    } else if (m.lc != null) {
       c.openLiftingCast(m.lc!.id, opl: m.opl);
     } else if (m.opl != null) {
       showOplResults(context, m.opl!, directory: _dir);
     }
   }
 
-  void _replay(MeetListing m, Lift? from) {
+  void _replay(MeetListing m, Lift? from, {LcMeetSummary? day}) {
     final c = MeetScope.read(context);
-    if (m.lc != null) {
+    if (day != null || m.days.isNotEmpty) {
+      c.openReplay((day ?? m.days.first).id, startAt: from, opl: m.opl);
+    } else if (m.lc != null) {
       c.openReplay(m.lc!.id, startAt: from, opl: m.opl);
     } else if (m.opl != null) {
       c.openOplReplay(m.opl!, startAt: from);
@@ -310,8 +315,9 @@ class _MeetPickerScreenState extends State<MeetPickerScreen> {
                         bucket: bucket,
                         isNew: _dir.isNew(m),
                         savedOnly: _dir.isSavedOnly(m),
-                        onOpen: busy || m.lc == null ? null : () => _openListing(m),
+                        onOpen: busy || (m.lc == null && m.days.isEmpty) ? null : () => _openListing(m),
                         onReplay: busy ? null : (from) => _replay(m, from),
+                        onReplayDay: busy ? null : (d) => _replay(m, null, day: d),
                         onResults: m.opl == null ? null : () => showOplResults(context, m.opl!, directory: _dir),
                       ),
                     if (meets.length > _limit)
@@ -431,9 +437,11 @@ class _MeetRow extends StatelessWidget {
     this.onOpen,
     this.onReplay,
     this.onResults,
+    this.onReplayDay,
   });
 
   final MeetListing meet;
+  final void Function(LcMeetSummary day)? onReplayDay;
   final MeetBucket bucket;
   final bool isNew;
   final bool savedOnly;
@@ -445,7 +453,11 @@ class _MeetRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final replayable = bucket != MeetBucket.upcoming && meet.canReplay;
     final details = [
-      meet.date == null ? 'Date not set' : relativeDate(meet.date!, DateTime.now()),
+      meet.date == null
+          ? 'Date not set'
+          : meet.multiDay
+              ? '${dateRange(meet.date!, meet.endDate ?? meet.days.last.date!)} · ${meet.dayCount} days'
+              : relativeDate(meet.date!, DateTime.now()),
       if (meet.federation.isNotEmpty) meet.federation,
       if (meet.location.isNotEmpty) meet.location,
       if (meet.lifters > 0) '${meet.lifters} lifters',
@@ -471,8 +483,9 @@ class _MeetRow extends StatelessWidget {
                         if (isNew) const _Pill('NEW', LW.good),
                         if (bucket == MeetBucket.today) const _Pill('TODAY', LW.red),
                         if (savedOnly) const _Pill('SAVED', LW.text3),
-                        if (meet.lc == null) const _Pill('OPL', LW.accent2),
-                        if (meet.lc == null && !meet.oplReplayable) const _Pill('RESULTS', LW.text3),
+                        if (meet.multiDay) _Pill('${meet.dayCount} DAYS', LW.accent),
+                        if (meet.lc == null && meet.days.isEmpty) const _Pill('OPL', LW.accent2),
+                        if (meet.lc == null && meet.days.isEmpty && !meet.oplReplayable) const _Pill('RESULTS', LW.text3),
                         Flexible(
                           child: Text(
                             details,
@@ -504,11 +517,18 @@ class _MeetRow extends StatelessWidget {
                   onSelected: (v) => switch (v) {
                     'bench' => onReplay?.call(Lift.bench),
                     'deadlift' => onReplay?.call(Lift.deadlift),
-                    _ => onResults?.call(),
+                    'results' => onResults?.call(),
+                    _ when v.startsWith('day:') => onReplayDay?.call(meet.days[int.parse(v.substring(4))]),
+                    _ => null,
                   },
                   itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'bench', child: Text('Replay from bench')),
-                    const PopupMenuItem(value: 'deadlift', child: Text('Replay from deadlift')),
+                    if (meet.days.length > 1)
+                      for (var i = 0; i < meet.days.length; i++)
+                        PopupMenuItem(value: 'day:$i', child: Text('Replay day ${MeetDirectory.dayOf(meet.days[i].name)?.$2 ?? i + 1}'))
+                    else ...[
+                      const PopupMenuItem(value: 'bench', child: Text('Replay from bench')),
+                      const PopupMenuItem(value: 'deadlift', child: Text('Replay from deadlift')),
+                    ],
                     if (meet.opl != null) const PopupMenuItem(value: 'results', child: Text('Results (OpenPowerlifting)')),
                   ],
                 ),
@@ -543,6 +563,14 @@ class _Pill extends StatelessWidget {
         ),
         child: Text(text, style: TextStyle(color: color, fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 0.8)),
       );
+}
+
+/// "Nov 20–22", "Nov 30–Dec 1".
+String dateRange(DateTime a, DateTime b) {
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  if (a.year == b.year && a.month == b.month && a.day == b.day) return '${m[a.month - 1]} ${a.day}';
+  if (a.month == b.month && a.year == b.year) return '${m[a.month - 1]} ${a.day}–${b.day}';
+  return '${m[a.month - 1]} ${a.day}–${m[b.month - 1]} ${b.day}';
 }
 
 /// 40986 → "40,986".

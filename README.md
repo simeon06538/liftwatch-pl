@@ -42,9 +42,17 @@ results saved without them.
 The line under the header on the Live tab (and the sheet it opens) shows how
 far the results on screen can be trusted:
 
+- **LiftingCast checked every second**: besides the live long poll, the app
+  asks LiftingCast every second for anything changed since the last update it
+  has (`_changes?since=…`). With nothing new the answer is a few bytes, and a
+  live connection that stalls silently (common on mobile networks) costs at
+  most a second. The line under the header turns yellow if LiftingCast stops
+  answering for 5 seconds.
 - **Full LiftingCast check**: every minute the whole meet is downloaded again
-  and compared with what the live feed delivered, by CouchDB revision. Missed
-  or late updates are applied and counted; older ones never overwrite newer.
+  and compared with what the app has, by CouchDB revision. Missed updates are
+  applied and counted; older revisions never overwrite newer ones, whichever
+  path delivers them. (Not every second: a full download is 0.1–1.5 MB per
+  meet.)
 - **Scoring checks** (`lib/engine/scoring_checks.dart`): a saved result that
   disagrees with its lights (unless the jury overturned it), a card on a white
   light, an attempt lower than the one before, a weight that cannot be loaded,
@@ -66,6 +74,34 @@ Other live sources: IPF and EPF championships publish live scoresheets on
 and Powerlifting America publish official results on their Lifting Database
 after a meet. Neither is read yet: GoodLift had no event running to test
 against, and the Sheffield and US meets run on LiftingCast.
+
+### Multi-day meets, sessions and flights
+
+LiftingCast runs a multi-day meet one of two ways, and both are handled:
+
+- **One LiftingCast meet per day** ("IPL World Championship Day 1 / Day 2 /
+  Day 3", "Texas Collegiate State Championships" + "… - Day 2"): the list shows
+  one row ("3 DAYS · Nov 20–22") and opens every day as **one meet**
+  (`lib/state/multi_day_feed.dart`). Lifters are tagged with their day and
+  platforms are named "Day 2 · Platform 1", so Best Lifter, team points, rivals
+  and head to head cover the whole event. Today's day is followed live (with
+  the every-second check); the other days are re-checked every 30 s. The ⋮ menu
+  replays any single day.
+- **One LiftingCast meet spanning days** (Atlanta Open 2026: Saturday sessions
+  1 and Primetime, Sunday sessions 3 and 4, but dated Saturday only):
+  LiftingCast stores no dates per session, so the days and each session's
+  start time are read from the meet's published schedule
+  (`lib/data/meet_schedule.dart`). Recent meets in the list are looked up once
+  each, so a two-day meet stays under **Today** on its second day.
+
+A multi-day meet is "today" on every one of its days. Sessions and flights:
+
+- The platform card and the Order headers show "Day 2 · Session 4 · Flight A"
+  (or "Session 3 · Flight B", or the schedule's own name, e.g. "Primetime").
+- A lifter whose next attempt is in a later session or on a later day shows
+  **SESSION 4 · Starts Sun 2:00 PM** (or "After session 3") instead of a
+  lifters-out count that would run across the break.
+- With nothing lifting, a multi-day meet opens on today's platforms.
 
 ### Best Lifter formulas
 
@@ -148,7 +184,7 @@ UI libraries used: `flutter_animate`, `mesh_gradient`, `google_nav_bar`,
 | Source | How |
 |---|---|
 | LiftingCast meet list | `GET https://liftingcast.com/api/meets` |
-| LiftingCast live meet | Public read-only CouchDB `https://couchdb.liftingcast.com/{meetId}_readonly`: `_all_docs?include_docs=true`, then the `_changes?feed=longpoll` feed (lib/state/meet_feed.dart). Undocumented, so it is isolated in `lib/data/liftingcast_*.dart` |
+| LiftingCast live meet | Public read-only CouchDB `https://couchdb.liftingcast.com/{meetId}_readonly`: `_all_docs?include_docs=true`, then the `_changes?feed=longpoll` feed, a `_changes?since=` check every second and a full re-check every minute (lib/state/meet_feed.dart). Undocumented, so it is isolated in `lib/data/liftingcast_*.dart` |
 | OpenPowerlifting meets | `assets/opl_meets.tsv`: every meet since 2016 (40,986 at the 2026-11-14 export), built by `tool/build_meet_index.py` from the public-domain [bulk CSV](https://openpowerlifting.gitlab.io/opl-csv/bulk-csv.html). Topped up from `/mlist` (latest meets) every 6 hours. Meet pages `/m/{fed}/{id}/by-division` for results and attempts, found from `/mlist/{fed}/{year}` |
 | OpenPowerlifting lifters | Profile pages `/u/{username}` for scouting. The manual lookup tries the profile page first, then the site search (`/api/search/rankings`, `/api/rankings`, `/api/liftercsv`). No CORS, so the web build goes through the `/opl` proxy in `tool/serve_web.mjs` |
 | Roster links | Fetched directly on Android / iOS; the web build goes through `/fetch?url=` in `tool/serve_web.mjs` (answered only for requests from the same machine) |

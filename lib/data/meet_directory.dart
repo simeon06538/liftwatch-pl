@@ -19,15 +19,31 @@ extension MeetBucketX on MeetBucket {
 
 /// One meet in the list: from LiftingCast, OpenPowerlifting, or both.
 class MeetListing {
-  MeetListing({required this.id, required this.name, this.date, this.lc, this.opl})
+  MeetListing({required this.id, required this.name, this.date, this.endDate, this.lc, this.opl, this.days = const []})
       : search = '$name ${opl?.fed ?? ''} ${opl?.location ?? ''}'.toLowerCase();
 
-  /// LiftingCast meet id, or `opl:{fed|date|name}`.
+  /// LiftingCast meet id, `days:{first day's id}` or `opl:{fed|date|name}`.
   final String id;
   final String name;
   final DateTime? date;
+
+  /// Last day, for a meet that runs over more than one day.
+  final DateTime? endDate;
   final LcMeetSummary? lc;
   final OplMeetRef? opl;
+
+  /// A meet LiftingCast splits into one meet per day ("… Day 1", "… Day 2"),
+  /// in day order. Empty for single meets.
+  final List<LcMeetSummary> days;
+
+  bool get multiDay => days.length > 1 || (endDate != null && date != null && endDate!.isAfter(date!));
+
+  /// Number of days.
+  int get dayCount {
+    if (days.length > 1) return days.length;
+    if (endDate == null || date == null) return 1;
+    return endDate!.difference(date!).inDays + 1;
+  }
 
   /// Lower-case name, federation and location for searching.
   final String search;
@@ -38,7 +54,7 @@ class MeetListing {
 
   /// Attempts on OpenPowerlifting, so it can be replayed from there.
   bool get oplReplayable => opl?.hasAttempts ?? false;
-  bool get canReplay => lc != null || oplReplayable;
+  bool get canReplay => lc != null || days.isNotEmpty || oplReplayable;
 }
 
 /// Quick filters for the meet list, matched against federation and name.
@@ -88,6 +104,8 @@ class MeetDirectory extends ChangeNotifier {
     this.loadIndex,
     this.fetchOplRecent,
     this.oplInterval = const Duration(hours: 6),
+    this.probeEndDate,
+    this.probeBack = const Duration(days: 6),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -96,6 +114,10 @@ class MeetDirectory extends ChangeNotifier {
   final Future<OplMeetIndex> Function()? loadIndex;
   final Future<List<OplMeetRef>> Function()? fetchOplRecent;
   final Duration oplInterval;
+
+  /// Last day of a LiftingCast meet from its schedule, or null for one day.
+  final Future<DateTime?> Function(String meetId, DateTime start)? probeEndDate;
+  final Duration probeBack;
   final DateTime Function() _clock;
 
   /// Where the archive is saved; looked up on first use when null.
@@ -155,14 +177,17 @@ class MeetDirectory extends ChangeNotifier {
 
   int get newCount => _all.where(isNew).length;
 
+  /// A multi-day meet is "today" on every one of its days.
   MeetBucket bucketOf(MeetListing m) {
     final d = m.date;
     if (d == null) return MeetBucket.upcoming;
     final now = _clock();
     final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(d.year, d.month, d.day);
-    if (day.isBefore(today)) return MeetBucket.past;
-    if (day.isAfter(today)) return MeetBucket.upcoming;
+    final first = DateTime(d.year, d.month, d.day);
+    final e = m.endDate ?? d;
+    final last = DateTime(e.year, e.month, e.day);
+    if (last.isBefore(today)) return MeetBucket.past;
+    if (first.isAfter(today)) return MeetBucket.upcoming;
     return MeetBucket.today;
   }
 
@@ -232,6 +257,7 @@ class MeetDirectory extends ChangeNotifier {
         _meets[m.id] = m;
       }
       _listed = {for (final m in fresh) m.id};
+      unawaited(_probeEndDates());
       lastUpdated = now;
       error = null;
       loaded = true;
@@ -311,25 +337,72 @@ class MeetDirectory extends ChangeNotifier {
     }
     final matched = <String>{};
     final out = <MeetListing>[];
-    for (final lc in _meets.values) {
+    OplMeetRef? oplFor(String name, DateTime? d) {
+      if (d == null) return null;
       OplMeetRef? hit;
-      final d = lc.date;
-      if (d != null) {
-        var best = 0.0;
-        for (var shift = -1; shift <= 1; shift++) {
-          final day = d.add(Duration(days: shift)).toIso8601String().substring(0, 10);
-          for (final r in byDay[day] ?? const <OplMeetRef>[]) {
-            final s = nameSimilarity(lc.name, r.name);
-            if (s > best && !matched.contains(r.key)) {
-              best = s;
-              hit = r;
-            }
+      var best = 0.0;
+      for (var shift = -1; shift <= 1; shift++) {
+        final day = d.add(Duration(days: shift)).toIso8601String().substring(0, 10);
+        for (final r in byDay[day] ?? const <OplMeetRef>[]) {
+          final s = nameSimilarity(name, r.name);
+          if (s > best && !matched.contains(r.key)) {
+            best = s;
+            hit = r;
           }
         }
-        if (best < 0.5) hit = null;
       }
-      if (hit != null) matched.add(hit.key);
-      out.add(MeetListing(id: lc.id, name: lc.name, date: lc.date, lc: lc, opl: hit));
+      if (best < 0.5) return null;
+      matched.add(hit!.key);
+      return hit;
+    }
+
+    // "… Day 1" / "… Day 2" meets of one event become one listing.
+    final groups = <String, List<(int, LcMeetSummary)>>{};
+    for (final lc in _meets.values) {
+      final day = dayOf(lc.name);
+      if (day == null || lc.date == null) continue;
+      groups.putIfAbsent(_groupKey(day.$1), () => []).add((day.$2, lc));
+    }
+    // "Texas Collegiate State Championships" next to "… - Day 2": the
+    // meet without a day number is the first day.
+    for (final lc in _meets.values) {
+      if (lc.date == null || dayOf(lc.name) != null) continue;
+      final g = groups[_groupKey(lc.name)];
+      if (g == null || g.any((x) => x.$1 == 1)) continue;
+      if (g.any((x) => x.$2.date!.difference(lc.date!).inDays.abs() > 14 || x.$2.date!.isBefore(lc.date!))) continue;
+      g.add((1, lc));
+    }
+    final grouped = <String>{};
+    for (final g in groups.values) {
+      if (g.length < 2) continue;
+      g.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.date!.compareTo(b.$2.date!));
+      // Days of one event are within a couple of weeks of each other.
+      if (g.last.$2.date!.difference(g.first.$2.date!).inDays.abs() > 14) continue;
+      final first = g.first.$2;
+      final name = dayOf(first.name)?.$1 ?? first.name;
+      final dates = [for (final x in g) x.$2.date!]..sort();
+      out.add(MeetListing(
+        id: 'days:${first.id}',
+        name: name,
+        date: dates.first,
+        endDate: dates.last,
+        days: [for (final x in g) x.$2],
+        opl: oplFor(name, dates.first),
+      ));
+      grouped.addAll(g.map((x) => x.$2.id));
+    }
+
+    for (final lc in _meets.values) {
+      if (grouped.contains(lc.id)) continue;
+      final end = _endDates[lc.id];
+      out.add(MeetListing(
+        id: lc.id,
+        name: lc.name,
+        date: lc.date,
+        endDate: end != null && lc.date != null && end.isAfter(lc.date!) ? end : null,
+        lc: lc,
+        opl: oplFor(lc.name, lc.date),
+      ));
     }
     for (final r in opl.values) {
       if (matched.contains(r.key)) continue;
@@ -340,6 +413,74 @@ class MeetDirectory extends ChangeNotifier {
       return byDate != 0 ? byDate : a.name.compareTo(b.name);
     });
     return out;
+  }
+
+  static final _dayWord = RegExp(r'[\s\-–:,(]*\bday\s*#?\s*(\d{1,2})\b[\s\-–:,)]*', caseSensitive: false);
+
+  /// "2026 IDFPA World Championships - Day 2" → ("2026 IDFPA World
+  /// Championships", 2); null when the name has no day number.
+  static (String, int)? dayOf(String name) {
+    final m = _dayWord.firstMatch(name);
+    if (m == null) return null;
+    final rest = name.substring(m.end);
+    final base = '${name.substring(0, m.start)} $rest'.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return base.isEmpty ? null : (base, int.parse(m.group(1)!));
+  }
+
+  /// Lower case, letters and digits only, no years ("2026 🤠 Texas …" and
+  /// "🤠 Texas …" are the same event).
+  static String _groupKey(String base) => base
+      .toLowerCase()
+      .replaceAll(RegExp(r'\b(19|20)\d{2}\b'), ' ')
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .trim();
+
+  // ---------------------------------------------------------------------------
+  // Meets that run over more than one day as a single LiftingCast meet
+
+  /// Last day per LiftingCast meet id, from its published schedule (equal
+  /// to its date for one-day meets). Looked up once per meet.
+  final _endDates = <String, DateTime>{};
+  bool _probing = false;
+
+  /// Looks up the schedule of recent meets (dated up to [probeBack] ago)
+  /// that might still be running, e.g. a Saturday–Sunday meet LiftingCast
+  /// dates Saturday. One small request per meet, once.
+  Future<void> _probeEndDates() async {
+    final probe = probeEndDate;
+    if (probe == null || _probing || _disposed) return;
+    _probing = true;
+    try {
+      final now = _clock();
+      final today = DateTime(now.year, now.month, now.day);
+      final due = [
+        for (final m in _meets.values)
+          if (m.date != null &&
+              !_endDates.containsKey(m.id) &&
+              dayOf(m.name) == null &&
+              !m.date!.isAfter(today) &&
+              today.difference(m.date!).inDays <= probeBack.inDays)
+            m,
+      ]..sort((a, b) => b.date!.compareTo(a.date!));
+      var changed = false;
+      for (final m in due.take(40)) {
+        if (_disposed) return;
+        try {
+          final end = await probe(m.id, m.date!);
+          _endDates[m.id] = end ?? m.date!;
+          changed = changed || (end != null && end.isAfter(m.date!));
+        } catch (_) {
+          // Try again on a later refresh.
+        }
+      }
+      if (changed) {
+        _changed();
+        _notify();
+      }
+      await _save();
+    } finally {
+      _probing = false;
+    }
   }
 
   static const _stop = {
@@ -381,6 +522,7 @@ class MeetDirectory extends ChangeNotifier {
             date: DateTime.tryParse(e['d'] as String? ?? ''),
           );
           _firstSeen[id] = DateTime.tryParse(e['s'] as String? ?? '');
+          if (DateTime.tryParse(e['e'] as String? ?? '') case final end?) _endDates[id] = end;
         }
       }
       final opl = prefs!.getString(oplStorageKey);
@@ -416,6 +558,7 @@ class MeetDirectory extends ChangeNotifier {
           'n': m.name,
           if (m.date != null) 'd': m.date!.toIso8601String().substring(0, 10),
           if (_firstSeen[m.id] != null) 's': _firstSeen[m.id]!.toIso8601String(),
+          if (_endDates[m.id] != null) 'e': _endDates[m.id]!.toIso8601String().substring(0, 10),
         },
     ]));
   }

@@ -61,7 +61,7 @@ class _LifterSheet extends StatelessWidget {
                   ],
                 ),
               ),
-              OutBadge(out: out, estimated: c.orderFor(l.platformId).isEstimate(l.id)),
+              OutBadge(out: out, estimated: c.orderFor(l.platformId).isEstimate(l.id), session: c.laterSession(l)?.label),
             ],
           ),
           const SizedBox(height: 10),
