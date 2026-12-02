@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'meet_schedule.dart';
 
+import '../l10n/l10n.dart';
 /// A meet listed on liftingcast.com.
 class LcMeetSummary {
   const LcMeetSummary({required this.id, required this.name, this.date});
@@ -55,7 +56,7 @@ class LiftingCastClient {
     final res = await _client
         .get(Uri.parse('$siteUrl/api/meets'))
         .timeout(const Duration(seconds: 20));
-    _check(res, 'meet list');
+    _check(res, tr('meet list'));
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     final docs = (body['docs'] as List? ?? const []).cast<Map>();
     final meets = [
@@ -80,7 +81,7 @@ class LiftingCastClient {
       'include_docs': 'true',
       'update_seq': 'true',
     })).timeout(const Duration(seconds: 40));
-    _check(res, 'meet $meetId');
+    _check(res, tr('meet {0}', [meetId]));
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     final docs = <String, Map<String, dynamic>>{};
     for (final row in (body['rows'] as List).cast<Map>()) {
@@ -159,7 +160,7 @@ class LiftingCastClient {
     }
     if (res.statusCode != 200) {
       throw LiftingCastException(
-          'LiftingCast $what failed (${res.statusCode}).');
+          tr('LiftingCast {0} failed ({1}).', [what, res.statusCode]));
     }
   }
 

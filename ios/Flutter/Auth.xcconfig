@@ -1,0 +1,9 @@
+// Google sign-in on iPhone and iPad (docs/sign-in-setup.md).
+//
+// Set this to the "iOS URL scheme" shown for the iOS OAuth client in the
+// Google Cloud console (the client id reversed), e.g.
+//   GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.1234567890-abcdefg
+// and build with --dart-define=GOOGLE_CLIENT_ID=<the iOS client id>.
+// Until then the Google button stays hidden; this placeholder keeps the URL
+// scheme valid.
+GOOGLE_REVERSED_CLIENT_ID = com.liftwatch.liftwatch.google-not-set

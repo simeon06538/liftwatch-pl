@@ -1,4 +1,4 @@
-const { chromium } = require('C:/Users/simeo/shep3proj/frontend/node_modules/playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_DIR || 'playwright'); // npm i -D playwright, or set PLAYWRIGHT_DIR to a Playwright install
 const fs = require('fs');
 (async () => {
   const mp4 = process.argv[2];

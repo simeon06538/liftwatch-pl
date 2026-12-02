@@ -5,6 +5,8 @@ import '../models/meet_models.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+import '../l10n/l10n.dart';
+
 /// Reference for the referee light and card system.
 void showRulesSheet(BuildContext context) {
   showModalBottomSheet<void>(
@@ -19,20 +21,20 @@ void showRulesSheet(BuildContext context) {
         controller: scroll,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         children: [
-          const Text('Lights & cards', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+          Text(tr('Lights & cards'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
           const SizedBox(height: 6),
-          const Text(
-            'Three referees (left, head, right) judge every attempt. A white light is a good lift, '
-            'a red light is a no lift. Two or more whites make the attempt good. Every red light '
-            'comes with a card that names the reason. The jury can overturn a decision.',
+          Text(
+            tr(
+              'Three referees (left, head, right) judge every attempt. A white light is a good lift, a red light is a no lift. Two or more whites make the attempt good. Every red light comes with a card that names the reason. The jury can overturn a decision.',
+            ),
             style: TextStyle(color: LW.text2),
           ),
           const SizedBox(height: 14),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _Legend(good: true, text: 'Good lift'),
-              _Legend(good: false, text: 'No lift'),
+              _Legend(good: true, text: tr('Good lift')),
+              _Legend(good: false, text: tr('No lift')),
             ],
           ),
           for (final lift in Lift.values) ...[
@@ -54,10 +56,11 @@ void showRulesSheet(BuildContext context) {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(CardRules.colorName(card),
-                                style: TextStyle(color: LW.card(card), fontWeight: FontWeight.w800)),
-                            for (final r in CardRules.reasons[lift]![card]!)
-                              Text('• $r', style: const TextStyle(fontSize: 13)),
+                            Text(
+                              CardRules.colorName(card),
+                              style: TextStyle(color: LW.card(card), fontWeight: FontWeight.w800),
+                            ),
+                            for (final r in CardRules.reasons[lift]![card]!) Text('• ${tr(r)}', style: const TextStyle(fontSize: 13)),
                           ],
                         ),
                       ),
@@ -67,8 +70,10 @@ void showRulesSheet(BuildContext context) {
               ),
           ],
           const SizedBox(height: 8),
-          const Text('Summarised from the IPF Technical Rules, which USAPL and Powerlifting America also use.',
-              style: TextStyle(color: LW.text3, fontSize: 11.5)),
+          Text(
+            tr('Summarised from the IPF Technical Rules, which USAPL and Powerlifting America also use.'),
+            style: TextStyle(color: LW.text3, fontSize: 11.5),
+          ),
         ],
       ),
     ),
@@ -82,10 +87,10 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        children: [
-          RefLight(decision: RefDecision(good: good), size: 36),
-          const SizedBox(height: 6),
-          Text(text, style: const TextStyle(color: LW.text2)),
-        ],
-      );
+    children: [
+      RefLight(decision: RefDecision(good: good), size: 36),
+      const SizedBox(height: 6),
+      Text(text, style: TextStyle(color: LW.text2)),
+    ],
+  );
 }

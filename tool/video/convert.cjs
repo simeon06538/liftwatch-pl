@@ -1,5 +1,5 @@
 // WebM -> H.264 (WebCodecs in Google Chrome) -> MP4 via mux.cjs. Also saves check frames.
-const { chromium } = require('C:/Users/simeo/shep3proj/frontend/node_modules/playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_DIR || 'playwright'); // npm i -D playwright, or set PLAYWRIGHT_DIR to a Playwright install
 const fs = require('fs');
 const path = require('path');
 const { mux } = require('./mux.cjs');

@@ -2,6 +2,7 @@ import '../models/meet_models.dart';
 import 'forecast.dart';
 import 'scoring.dart';
 
+import '../l10n/l10n.dart';
 /// Placing: higher total wins, a tie goes to the lighter lifter.
 /// Best lifter: higher DOTS wins.
 enum CompareMode { placing, bestLifter }
@@ -11,17 +12,17 @@ enum Scenario { now, declared, forecast, max }
 
 extension ScenarioX on Scenario {
   String get label => switch (this) {
-        Scenario.now => 'Banked',
-        Scenario.declared => 'Declared',
-        Scenario.forecast => 'Forecast',
-        Scenario.max => 'Max',
+        Scenario.now => tr('Banked'),
+        Scenario.declared => tr('Declared'),
+        Scenario.forecast => tr('Forecast'),
+        Scenario.max => tr('Max'),
       };
 
   String get explain => switch (this) {
-        Scenario.now => 'if every attempt they have left misses',
-        Scenario.declared => 'if they make what they have declared',
-        Scenario.forecast => 'their likely finish',
-        Scenario.max => 'if every attempt they have left is good',
+        Scenario.now => tr('if every attempt they have left misses'),
+        Scenario.declared => tr('if they make what they have declared'),
+        Scenario.forecast => tr('their likely finish'),
+        Scenario.max => tr('if every attempt they have left is good'),
       };
 }
 
@@ -31,10 +32,10 @@ extension VerdictX on Verdict {
   bool get wins => this == Verdict.win || this == Verdict.winOnBodyweight;
 
   String get label => switch (this) {
-        Verdict.win => 'WIN',
-        Verdict.winOnBodyweight => 'WIN · lighter',
-        Verdict.tieLoses => 'TIE · loses',
-        Verdict.lose => 'LOSE',
+        Verdict.win => tr('WIN'),
+        Verdict.winOnBodyweight => tr('WIN · lighter'),
+        Verdict.tieLoses => tr('TIE · loses'),
+        Verdict.lose => tr('LOSE'),
       };
 }
 

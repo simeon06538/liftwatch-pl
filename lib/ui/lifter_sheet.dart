@@ -1,10 +1,12 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../data/openpowerlifting_client.dart';
 import '../engine/forecast.dart';
 import '../engine/scoring.dart';
 import '../engine/scoring_checks.dart';
+import '../state/app_settings.dart';
 import '../models/card_rules.dart';
 import '../models/meet_models.dart';
 import '../state/meet_controller.dart';
@@ -14,6 +16,8 @@ import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+import '../l10n/l10n.dart';
+
 final _opl = OpenPowerliftingClient();
 
 void showLifterSheet(BuildContext context, MeetController c, Lifter lifter) {
@@ -21,7 +25,10 @@ void showLifterSheet(BuildContext context, MeetController c, Lifter lifter) {
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => MeetScope(controller: c, child: _LifterSheet(lifterId: lifter.id)),
+    builder: (_) => MeetScope(
+      controller: c,
+      child: _LifterSheet(lifterId: lifter.id),
+    ),
   );
 }
 
@@ -57,7 +64,7 @@ class _LifterSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(l.name, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-                    Text(l.team.isEmpty ? 'Unattached' : l.team, style: const TextStyle(color: LW.text2)),
+                    Text(l.team.isEmpty ? tr('Unattached') : l.team, style: TextStyle(color: LW.text2)),
                   ],
                 ),
               ),
@@ -72,10 +79,10 @@ class _LifterSheet extends StatelessWidget {
               for (final t in [
                 l.division,
                 l.equipment,
-                if (l.weightClass.isNotEmpty) '${l.weightClass} kg class',
-                if (l.bodyweight != null) 'BW ${fmtW(meet, l.bodyweight!)}',
-                'Lot ${l.lot}',
-                'Session ${l.session} · Flight ${l.flight}',
+                if (l.weightClass.isNotEmpty) tr('{0} kg class', [l.weightClass]),
+                if (l.bodyweight != null) tr('BW {0}', [fmtW(meet, l.bodyweight!)]),
+                tr('Lot {0}', [l.lot]),
+                c.placeLabel(l),
               ])
                 Chip(label: Text(t), visualDensity: VisualDensity.compact),
             ],
@@ -87,7 +94,7 @@ class _LifterSheet extends StatelessWidget {
                 child: FilledButton.tonalIcon(
                   onPressed: () => c.toggleWatch(l.id),
                   icon: Icon(watched ? Icons.star_rounded : Icons.star_outline_rounded),
-                  label: Text(watched ? 'Watching' : 'Watch'),
+                  label: Text(watched ? tr('Watching') : tr('Watch')),
                 ),
               ),
               const SizedBox(width: 8),
@@ -95,7 +102,7 @@ class _LifterSheet extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: c.primaryId == l.id ? null : () => c.setPrimary(l.id),
                   icon: const Icon(Icons.person_pin_rounded),
-                  label: Text(c.primaryId == l.id ? 'My lifter' : 'Make my lifter'),
+                  label: Text(c.primaryId == l.id ? tr('My lifter') : tr('Make my lifter')),
                 ),
               ),
             ],
@@ -108,12 +115,14 @@ class _LifterSheet extends StatelessWidget {
                   ? showCompareSheet(context, meId: l.id)
                   : showCompareSheet(context, meId: c.primaryId, themId: l.id),
               icon: const Icon(Icons.compare_arrows_rounded),
-              label: Text(c.primaryId == null || c.primaryId == l.id
-                  ? 'Compare head to head'
-                  : 'Compare with ${c.primary?.shortName ?? 'my lifter'}'),
+              label: Text(
+                c.primaryId == null || c.primaryId == l.id
+                    ? tr('Compare head to head')
+                    : tr('Compare with {0}', [c.primary?.shortName ?? tr('my lifter')]),
+              ),
             ),
           ),
-          const SectionTitle('Attempts'),
+          SectionTitle(tr('Attempts')),
           for (final lift in Lift.values)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -125,7 +134,10 @@ class _LifterSheet extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        SizedBox(width: 76, child: Text(lift.label, style: const TextStyle(fontWeight: FontWeight.w800))),
+                        SizedBox(
+                          width: 76,
+                          child: Text(lift.label, style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
                         for (var n = 1; n <= 3; n++)
                           Expanded(
                             child: Padding(
@@ -148,15 +160,15 @@ class _LifterSheet extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 6),
                         child: Row(
                           children: [
-                            Text('${lift.short}${a.number}  ', style: const TextStyle(color: LW.text3, fontSize: 12)),
+                            Text('${lift.short}${a.number}  ', style: TextStyle(color: LW.text3, fontSize: 12)),
                             for (final card in a.cards) CardChip(card: card, width: 9, height: 12),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
                                 a.juryOverride
-                                    ? 'Jury overturned the decision'
+                                    ? tr('Jury overturned the decision')
                                     : a.cards.map((x) => CardRules.headline(lift, x)).join(' · '),
-                                style: const TextStyle(color: LW.text2, fontSize: 12),
+                                style: TextStyle(color: LW.text2, fontSize: 12),
                               ),
                             ),
                           ],
@@ -172,12 +184,9 @@ class _LifterSheet extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                _Num('Total', total > 0 ? fmtW(meet, total) : '–'),
-                _Num('If all good', fmtW(meet, Scoring.projected(l))),
-                _Num(
-                  meet.scoring.label,
-                  Scoring.hasFullTotal(l) ? Scoring.points(meet, l, total).toStringAsFixed(1) : '–',
-                ),
+                _Num(tr('Total'), total > 0 ? fmtW(meet, total) : '–'),
+                _Num(tr('If all good'), fmtW(meet, Scoring.projected(l))),
+                _Num(meet.scoring.label, Scoring.hasFullTotal(l) ? fmtDec(Scoring.points(meet, l, total), 1) : '–'),
               ],
             ),
           ),
@@ -185,25 +194,32 @@ class _LifterSheet extends StatelessWidget {
           for (final i in ScoringChecks.forLifter(meet, l))
             Padding(
               padding: const EdgeInsets.only(top: 6, left: 4),
-              child: Text('${i.level == IssueLevel.warning ? '⚠' : 'ⓘ'} ${i.text}',
-                  style: TextStyle(color: i.level == IssueLevel.warning ? LW.yellow : LW.text3, fontSize: 12.5)),
+              child: Text(
+                '${i.level == IssueLevel.warning ? '⚠' : 'ⓘ'} ${i.text}',
+                style: TextStyle(color: i.level == IssueLevel.warning ? LW.yellow : LW.text3, fontSize: 12.5),
+              ),
             ),
           if (meet.scouting[l.id] case final s?) _ScoutPanel(meet: meet, lifter: l, scout: s),
           if (qt != null) ...[
-            const SectionTitle('Qualifying total'),
+            SectionTitle(tr('Qualifying total')),
             Glass(
               padding: const EdgeInsets.all(14),
               child: Text(
                 qt.reached
-                    ? '${c.qtTarget.meet}: qualified (${fmtW(meet, qt.target)})'
+                    ? tr('{0}: qualified ({1})', [c.qtTarget.meet, fmtW(meet, qt.target)])
                     : qt.remainingLabel.isEmpty
-                        ? '${c.qtTarget.meet}: QT ${fmtW(meet, qt.target)} not reached'
-                        : '${c.qtTarget.meet}: QT ${fmtW(meet, qt.target)} → needs ${fmtW(meet, qt.remaining)} ${qt.remainingLabel}',
+                    ? tr('{0}: QT {1} not reached', [c.qtTarget.meet, fmtW(meet, qt.target)])
+                    : tr('{0}: QT {1} → needs {2} {3}', [
+                        c.qtTarget.meet,
+                        fmtW(meet, qt.target),
+                        fmtW(meet, qt.remaining),
+                        qt.remainingLabel,
+                      ]),
                 style: TextStyle(color: qt.reached ? LW.good : LW.yellow, fontWeight: FontWeight.w700),
               ),
             ),
           ],
-          const SectionTitle('OpenPowerlifting'),
+          SectionTitle(tr('OpenPowerlifting')),
           _OplSection(lifter: l),
         ],
       ),
@@ -221,7 +237,7 @@ class _ScoutPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = scout;
-    String kg(double? v) => v == null ? '—' : '${fmtNum(v)} kg';
+    String kg(double? v) => v == null ? '—' : tr('{0} kg', [fmtNum(v)]);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Glass(
@@ -231,32 +247,39 @@ class _ScoutPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'SCOUTED · ${s.recent ? 'LAST 2 YEARS' : 'OLDER RESULTS'} · ${s.meets} MEETS',
-              style: const TextStyle(color: LW.accent2, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1.2),
+              tr('SCOUTED · {0} · {1} MEETS', [s.recent ? tr('LAST 2 YEARS') : tr('OLDER RESULTS'), s.meets]),
+              style: TextStyle(color: LW.accent2, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1.2),
             ),
             const SizedBox(height: 6),
-            Row(
-              children: [
-                _Num('Squat', kg(s.squat)),
-                _Num('Bench', kg(s.bench)),
-                _Num('Deadlift', kg(s.deadlift)),
-              ],
-            ),
+            Row(children: [_Num(tr('Squat'), kg(s.squat)), _Num(tr('Bench'), kg(s.bench)), _Num(tr('Deadlift'), kg(s.deadlift))]),
             const SizedBox(height: 6),
             Text(
               [
-                if (s.total != null) 'Best total ${kg(s.total)}${s.totalMeet.isEmpty ? '' : ' at ${s.totalMeet} (${s.totalDate})'}',
-                if (s.lastMeet.isNotEmpty) 'Latest: ${s.lastMeet} (${s.lastDate})${s.weightClass.isEmpty ? '' : ', class ${s.weightClass}'}'
-                    '${s.bodyweight == null ? '' : ', bw ${fmtNum(s.bodyweight!)}'}',
+                if (s.total != null) (s.totalMeet.isEmpty ? tr('Best total {0}', [kg(s.total)]) : tr('Best total {0} at {1} ({2})', [kg(s.total), s.totalMeet, s.totalDate])),
+                if (s.lastMeet.isNotEmpty)
+                  '${tr('Latest: {0} ({1})', [s.lastMeet, s.lastDate])}${s.weightClass.isEmpty ? '' : ', ${tr('class {0}', [s.weightClass])}'}'
+                      '${s.bodyweight == null ? '' : ', ${tr('bw {0}', [fmtNum(s.bodyweight!)])}'}',
                 if (s.namesakes > 0)
-                  '${s.namesakes + 1} lifters named ${s.oplName} have competed in the last three years. This is the one '
-                      'with the latest meet; if it is the wrong person, look the right one up below and use them instead.',
+                  tr(
+                    '{0} lifters named {1} have competed in the last three years. This is the one with the latest meet; if it is the wrong person, look the right one up below and use them instead.',
+                    [s.namesakes + 1, s.oplName],
+                  ),
                 if (lifter.attempt(Lift.squat, 1)?.declared != true)
-                  'Openers are estimated at ${(Scoring.openerShare * 100).round()}% of these bests until declared.',
+                  tr('Openers are estimated at {0}% of these bests until declared.', [(Scoring.openerShare * 100).round()]),
               ].join('\n'),
-              style: const TextStyle(color: LW.text2, fontSize: 12.5),
+              style: TextStyle(color: LW.text2, fontSize: 12.5),
             ),
-            SelectableText(s.profileUrl, style: const TextStyle(color: LW.text3, fontSize: 11)),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () {
+                  Haptic.tap();
+                  SharePlus.instance.share(ShareParams(text: tr('{0} on OpenPowerlifting: {1}', [s.oplName, s.profileUrl])));
+                },
+                icon: Icon(Icons.adaptive.share_rounded, size: 18),
+                label: Text(tr('Share their history')),
+              ),
+            ),
           ],
         ),
       ),
@@ -289,17 +312,17 @@ class _ForecastPanel extends StatelessWidget {
           children: [
             Row(
               children: [
-                _Num('Forecast', fmtW(meet, expected)),
-                _Num('Range', '${fmtNum(fc.floor)}–${fmtNum(fc.ceiling)}'),
-                _Num('Bomb risk', pct(fc.bombChance)),
+                _Num(tr('Forecast'), fmtW(meet, expected)),
+                _Num(tr('Range'), '${fmtNum(fc.floor)}–${fmtNum(fc.ceiling)}'),
+                _Num(tr('Bomb risk'), pct(fc.bombChance)),
               ],
             ),
             if (e != null) ...[
               const SizedBox(height: 8),
               Text(
-                'Best Lifter (${race.filter.title}): ${e.status.alive ? '${pct(e.winChance)} to win' : 'out of reach'} · '
-                'forecast ${meet.scoring.format(fc.expectedScore)}',
-                style: const TextStyle(color: LW.text2, fontSize: 12.5),
+                '${tr('Best Lifter ({0})', [race.filter.title])}: ${e.status.alive ? tr('{0} to win', [pct(e.winChance)]) : tr('out of reach')} · '
+                '${tr('forecast {0}', [meet.scoring.format(fc.expectedScore)])}',
+                style: TextStyle(color: LW.text2, fontSize: 12.5),
               ),
             ],
           ],
@@ -315,7 +338,7 @@ class _AttemptChart extends StatelessWidget {
   const _AttemptChart({required this.lifter});
   final Lifter lifter;
 
-  static const _colors = {Lift.squat: LW.accent2, Lift.bench: LW.accent, Lift.deadlift: LW.yellow};
+  static final _colors = {Lift.squat: LW.accent2, Lift.bench: LW.accent, Lift.deadlift: LW.yellow};
 
   @override
   Widget build(BuildContext context) {
@@ -333,21 +356,23 @@ class _AttemptChart extends StatelessWidget {
         maxY = a.weight! > maxY ? a.weight! : maxY;
       }
       if (spots.isEmpty) continue;
-      bars.add(LineChartBarData(
-        spots: spots,
-        color: _colors[lift],
-        barWidth: 2.5,
-        dotData: FlDotData(
-          getDotPainter: (spot, _, _, _) {
-            final a = attemptsAt[spot.x];
-            return switch (a?.result) {
-              LiftResult.good => FlDotCirclePainter(radius: 5, color: LW.white, strokeWidth: 2, strokeColor: _colors[lift]!),
-              LiftResult.bad => FlDotCirclePainter(radius: 5, color: LW.red, strokeWidth: 2, strokeColor: _colors[lift]!),
-              _ => FlDotCirclePainter(radius: 4, color: LW.bg, strokeWidth: 2, strokeColor: _colors[lift]!),
-            };
-          },
+      bars.add(
+        LineChartBarData(
+          spots: spots,
+          color: _colors[lift],
+          barWidth: 2.5,
+          dotData: FlDotData(
+            getDotPainter: (spot, _, _, _) {
+              final a = attemptsAt[spot.x];
+              return switch (a?.result) {
+                LiftResult.good => FlDotCirclePainter(radius: 5, color: LW.whiteLight, strokeWidth: 2, strokeColor: _colors[lift]!),
+                LiftResult.bad => FlDotCirclePainter(radius: 5, color: LW.red, strokeWidth: 2, strokeColor: _colors[lift]!),
+                _ => FlDotCirclePainter(radius: 4, color: LW.bg, strokeWidth: 2, strokeColor: _colors[lift]!),
+              };
+            },
+          ),
         ),
-      ));
+      );
     }
     if (bars.isEmpty) return const SizedBox.shrink();
     final pad = ((maxY - minY) * 0.12).clamp(5.0, 40.0);
@@ -364,10 +389,7 @@ class _AttemptChart extends StatelessWidget {
             maxY: (maxY + pad).ceilToDouble(),
             lineBarsData: bars,
             borderData: FlBorderData(show: false),
-            gridData: FlGridData(
-              drawVerticalLine: false,
-              getDrawingHorizontalLine: (_) => const FlLine(color: Color(0x14FFFFFF), strokeWidth: 1),
-            ),
+            gridData: FlGridData(drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: LW.faint(0.08), strokeWidth: 1)),
             lineTouchData: const LineTouchData(enabled: false),
             titlesData: FlTitlesData(
               topTitles: const AxisTitles(),
@@ -378,7 +400,7 @@ class _AttemptChart extends StatelessWidget {
                   reservedSize: 36,
                   getTitlesWidget: (v, meta) => SideTitleWidget(
                     meta: meta,
-                    child: Text(fmtNum(v), style: const TextStyle(color: LW.text3, fontSize: 10)),
+                    child: Text(fmtNum(v), style: TextStyle(color: LW.text3, fontSize: 10)),
                   ),
                 ),
               ),
@@ -393,8 +415,10 @@ class _AttemptChart extends StatelessWidget {
                     final lift = Lift.values[(i - 1) ~/ 3];
                     return SideTitleWidget(
                       meta: meta,
-                      child: Text('${lift.short}${(i - 1) % 3 + 1}',
-                          style: TextStyle(color: _colors[lift], fontSize: 10.5, fontWeight: FontWeight.w700)),
+                      child: Text(
+                        '${lift.short}${(i - 1) % 3 + 1}',
+                        style: TextStyle(color: _colors[lift], fontSize: 10.5, fontWeight: FontWeight.w700),
+                      ),
                     );
                   },
                 ),
@@ -414,13 +438,19 @@ class _Num extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Column(
-          children: [
-            Text(label.toUpperCase(), style: const TextStyle(color: LW.text3, fontSize: 10, fontWeight: FontWeight.w800)),
-            Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, fontFeatures: LW.tabular)),
-          ],
+    child: Column(
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(color: LW.text3, fontSize: 10, fontWeight: FontWeight.w800),
         ),
-      );
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, fontFeatures: LW.tabular),
+        ),
+      ],
+    ),
+  );
 }
 
 class _OplSection extends StatefulWidget {
@@ -449,24 +479,23 @@ class _OplSectionState extends State<_OplSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (widget.lifter.isDemo)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(bottom: 8),
-              child: Text('This is a fictional demo lifter. Search any lifter by name:',
-                  style: TextStyle(color: LW.text2, fontSize: 12.5)),
+              child: Text(
+                tr('This is a fictional demo lifter. Search any lifter by name:'),
+                style: TextStyle(color: LW.text2, fontSize: 12.5),
+              ),
             ),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _query,
-                  decoration: const InputDecoration(isDense: true, hintText: 'Lifter name', border: OutlineInputBorder()),
+                  decoration: InputDecoration(isDense: true, hintText: tr('Lifter name'), border: OutlineInputBorder()),
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton(
-                onPressed: () => setState(() => _future = _opl.lookup(_query.text)),
-                child: const Text('Look up'),
-              ),
+              FilledButton(onPressed: () => setState(() => _future = _opl.lookup(_query.text)), child: Text(tr('Look up'))),
             ],
           ),
           if (_future != null)
@@ -479,14 +508,14 @@ class _OplSectionState extends State<_OplSection> {
                 if (snap.hasError) {
                   return Padding(
                     padding: const EdgeInsets.only(top: 10),
-                    child: Text('Lookup failed: ${snap.error}', style: const TextStyle(color: LW.red)),
+                    child: Text(tr('Lookup failed: {0}', [snap.error]), style: TextStyle(color: LW.red)),
                   );
                 }
                 final r = snap.data;
                 if (r == null) {
-                  return const Padding(
+                  return Padding(
                     padding: EdgeInsets.only(top: 10),
-                    child: Text('No OpenPowerlifting results.', style: TextStyle(color: LW.text2)),
+                    child: Text(tr('No OpenPowerlifting results.'), style: TextStyle(color: LW.text2)),
                   );
                 }
                 final best = r.bestTotal;
@@ -494,11 +523,12 @@ class _OplSectionState extends State<_OplSection> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 10),
-                    Text('${r.name} · ${r.results.length} meets',
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(tr('{0} · {1} meets', [r.name, r.results.length]), style: const TextStyle(fontWeight: FontWeight.w800)),
                     if (best != null)
-                      Text('Best total ${fmtNum(best.total ?? 0)} kg · ${best.meetName} (${best.date})',
-                          style: const TextStyle(color: LW.text2, fontSize: 12.5)),
+                      Text(
+                        tr('Best total {0} kg · {1} ({2})', [fmtNum(best.total ?? 0), best.meetName, best.date]),
+                        style: TextStyle(color: LW.text2, fontSize: 12.5),
+                      ),
                     const SizedBox(height: 6),
                     for (final m in r.results.take(5))
                       Padding(
@@ -515,11 +545,11 @@ class _OplSectionState extends State<_OplSection> {
                           onPressed: () {
                             MeetScope.read(context).scout.assign(widget.lifter.name, r);
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Forecast for ${widget.lifter.name} now uses ${r.name}\'s history')),
+                              SnackBar(content: Text(tr('Forecast for {0} now uses {1}\'s history', [widget.lifter.name, r.name]))),
                             );
                           },
                           icon: const Icon(Icons.link_rounded, size: 18),
-                          label: Text('Use ${r.name} for the forecast'),
+                          label: Text(tr('Use {0} for the forecast', [r.name])),
                         ),
                       ),
                   ],

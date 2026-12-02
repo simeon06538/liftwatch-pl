@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/meet_models.dart';
 
+import '../l10n/l10n.dart';
 /// A meet listed on OpenPowerlifting.
 class OplMeetRef {
   const OplMeetRef({
@@ -238,8 +239,7 @@ class OplMeetPage {
       lifters: out,
       platforms: platforms,
       scoring: ScoringFormulaX.forMeet(name, fed),
-      note: 'Attempts from OpenPowerlifting. It does not record flights, platforms or referee lights, '
-          'so lifters are grouped into flights by class and each result shows as 3 lights.',
+      note: tr('Attempts from OpenPowerlifting. It does not record flights, platforms or referee lights, so lifters are grouped into flights by class and each result shows as 3 lights.'),
     );
   }
 

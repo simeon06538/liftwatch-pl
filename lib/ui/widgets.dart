@@ -10,16 +10,11 @@ import '../models/meet_models.dart';
 import 'format.dart';
 import 'theme.dart';
 
+import '../l10n/l10n.dart';
+
 /// Frosted glass panel.
 class Glass extends StatelessWidget {
-  const Glass({
-    super.key,
-    required this.child,
-    this.padding = const EdgeInsets.all(16),
-    this.radius = 22,
-    this.tint,
-    this.borderColor,
-  });
+  const Glass({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = 22, this.tint, this.borderColor});
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -43,8 +38,8 @@ class Glass extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                (tint ?? Colors.white).withValues(alpha: tint == null ? 0.09 : 0.16),
-                (tint ?? Colors.white).withValues(alpha: tint == null ? 0.03 : 0.05),
+                (tint ?? Colors.white).withValues(alpha: tint == null ? (LW.dark ? 0.09 : 0.62) : (LW.dark ? 0.16 : 0.22)),
+                (tint ?? Colors.white).withValues(alpha: tint == null ? (LW.dark ? 0.03 : 0.40) : (LW.dark ? 0.05 : 0.10)),
               ],
             ),
           ),
@@ -65,7 +60,7 @@ class RefLight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final good = decision?.good;
-    final color = good == null ? const Color(0xFF1A1D28) : (good ? LW.white : LW.red);
+    final color = good == null ? LW.lightOff : (good ? LW.whiteLight : LW.red);
     final light = Container(
       width: size,
       height: size,
@@ -73,7 +68,8 @@ class RefLight extends StatelessWidget {
         shape: BoxShape.circle,
         color: color,
         border: Border.all(
-          color: good == null ? const Color(0x33FFFFFF) : color.withValues(alpha: 0.9),
+          // A white light needs an outline to show on a light page.
+          color: good == null ? LW.lightOffBorder : (good && !LW.dark ? const Color(0xFFB9BDCB) : color.withValues(alpha: 0.9)),
           width: 2,
         ),
         boxShadow: good == null
@@ -102,25 +98,20 @@ class CardChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: width,
-        height: height,
-        margin: const EdgeInsets.symmetric(horizontal: 1.5),
-        decoration: BoxDecoration(
-          color: LW.card(card),
-          borderRadius: BorderRadius.circular(2.5),
-          boxShadow: [BoxShadow(color: LW.card(card).withValues(alpha: 0.5), blurRadius: 6)],
-        ),
-      );
+    width: width,
+    height: height,
+    margin: const EdgeInsets.symmetric(horizontal: 1.5),
+    decoration: BoxDecoration(
+      color: LW.card(card),
+      borderRadius: BorderRadius.circular(2.5),
+      boxShadow: [BoxShadow(color: LW.card(card).withValues(alpha: 0.5), blurRadius: 6)],
+    ),
+  );
 }
 
 /// Left / head / right lights with the cards under each red light.
 class LightsRow extends StatelessWidget {
-  const LightsRow({
-    super.key,
-    required this.decisions,
-    this.size = 54,
-    this.showLabels = true,
-  });
+  const LightsRow({super.key, required this.decisions, this.size = 54, this.showLabels = true});
 
   final Map<RefPosition, RefDecision> decisions;
   final double size;
@@ -129,6 +120,9 @@ class LightsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      // Left, head, right as the referees sit, in every language (right to
+      // left included): the lights board is physical, not text.
+      textDirection: TextDirection.ltr,
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         for (final pos in RefPosition.values)
@@ -143,16 +137,11 @@ class LightsRow extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final c in decisions[pos]?.cards ?? const <CardColor>{})
-                      CardChip(card: c, width: size * 0.2, height: size * 0.3)
-                          .animate()
-                          .slideY(begin: 0.6, duration: 240.ms)
-                          .fadeIn(),
+                      CardChip(card: c, width: size * 0.2, height: size * 0.3).animate().slideY(begin: 0.6, duration: 240.ms).fadeIn(),
                   ],
                 ),
               ),
-              if (showLabels)
-                Text(pos.label.toUpperCase(),
-                    style: const TextStyle(color: LW.text3, fontSize: 10, letterSpacing: 1.2)),
+              if (showLabels) Text(pos.label.toUpperCase(), style: TextStyle(color: LW.text3, fontSize: 10, letterSpacing: 1.2)),
             ],
           ),
       ],
@@ -169,24 +158,26 @@ class MiniLights extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final p in RefPosition.values)
-            Container(
-              width: size,
-              height: size,
-              margin: const EdgeInsets.symmetric(horizontal: 0.8),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: switch (attempt.decisions[p]?.good) {
-                  true => LW.white,
-                  false => LW.red,
-                  null => const Color(0x33FFFFFF),
-                },
-              ),
-            ),
-        ],
-      );
+    textDirection: TextDirection.ltr,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final p in RefPosition.values)
+        Container(
+          width: size,
+          height: size,
+          margin: const EdgeInsets.symmetric(horizontal: 0.8),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: switch (attempt.decisions[p]?.good) {
+              true => LW.whiteLight,
+              false => LW.red,
+              null => LW.lightOffBorder,
+            },
+            border: LW.dark ? null : Border.all(color: const Color(0x33101528), width: 0.8),
+          ),
+        ),
+    ],
+  );
 }
 
 /// Attempt weight cell used in grids and the lifter sheet.
@@ -214,9 +205,7 @@ class AttemptCell extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: a?.done == false && a?.declared == true ? LW.glassBorder : Colors.transparent,
-        ),
+        border: Border.all(color: a?.done == false && a?.declared == true ? LW.glassBorder : Colors.transparent),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -232,10 +221,7 @@ class AttemptCell extends StatelessWidget {
               decorationColor: fg,
             ),
           ),
-          if (!compact && a != null && a.done) ...[
-            const SizedBox(height: 3),
-            MiniLights(attempt: a, size: 5),
-          ],
+          if (!compact && a != null && a.done) ...[const SizedBox(height: 3), MiniLights(attempt: a, size: 5)],
         ],
       ),
     );
@@ -264,24 +250,26 @@ class OutBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(big ? 16 : 10),
           border: Border.all(color: LW.text3.withValues(alpha: 0.45)),
         ),
-        child: Text(session!.toUpperCase(),
-            style: TextStyle(color: LW.text2, fontWeight: FontWeight.w900, fontSize: big ? 14 : 10, letterSpacing: 1)),
+        child: Text(
+          session!.toUpperCase(),
+          style: TextStyle(color: LW.text2, fontWeight: FontWeight.w900, fontSize: big ? 14 : 10, letterSpacing: 1),
+        ),
       );
     }
     final color = switch (out) {
       0 => LW.good,
       1 => LW.yellow,
-      2 => const Color(0xFFFF9F43),
+      2 => LW.orange,
       null => LW.text3,
       _ => LW.accent2,
     };
     final number = out == null ? '✓' : (out! <= 2 ? '' : '${estimated ? '~' : ''}$out');
     final label = switch (out) {
-      null => 'DONE',
-      0 => 'LIFTING',
-      1 => 'ON DECK',
-      2 => 'IN THE HOLE',
-      _ => 'OUT',
+      null => tr('DONE'),
+      0 => tr('LIFTING'),
+      1 => tr('ON DECK'),
+      2 => tr('IN THE HOLE'),
+      _ => tr('OUT'),
     };
     return Container(
       padding: EdgeInsets.symmetric(horizontal: big ? 14 : 8, vertical: big ? 8 : 4),
@@ -296,20 +284,16 @@ class OutBadge extends StatelessWidget {
         textBaseline: TextBaseline.alphabetic,
         children: [
           if (number.isNotEmpty) ...[
-            Text(number,
-                style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w900,
-                    fontSize: big ? 30 : 15,
-                    fontFeatures: LW.tabular)),
+            Text(
+              number,
+              style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: big ? 30 : 15, fontFeatures: LW.tabular),
+            ),
             const SizedBox(width: 4),
           ],
-          Text(label,
-              style: TextStyle(
-                  color: color,
-                  fontWeight: FontWeight.w800,
-                  fontSize: big ? 12 : 10,
-                  letterSpacing: 1)),
+          Text(
+            label,
+            style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: big ? 12 : 10, letterSpacing: 1),
+          ),
         ],
       ),
     );
@@ -324,12 +308,12 @@ class BarLoading extends StatelessWidget {
   final double barAndCollars;
   final bool kg;
 
-  static const _plates = <(double, Color, double)>[
+  static final _plates = <(double, Color, double)>[
     (25, LW.red, 1.0),
     (20, LW.blue, 0.94),
     (15, LW.yellow, 0.82),
     (10, LW.good, 0.7),
-    (5, LW.white, 0.55),
+    (5, LW.whiteLight, 0.55),
     (2.5, Color(0xFF2B2E3A), 0.46),
     (1.25, Color(0xFFC0C4CF), 0.38),
     (0.5, Color(0xFFC0C4CF), 0.32),
@@ -419,7 +403,7 @@ class _RingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final bg = Paint()
-      ..color = const Color(0x22FFFFFF)
+      ..color = LW.faint(0.13)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4;
     final fg = Paint()
@@ -442,10 +426,10 @@ class TeamDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: LW.team(team), shape: BoxShape.circle),
-      );
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: LW.team(team), shape: BoxShape.circle),
+  );
 }
 
 class LifterAvatar extends StatelessWidget {
@@ -463,11 +447,13 @@ class LifterAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(colors: [c.withValues(alpha: 0.9), c.withValues(alpha: 0.45)]),
-        border: Border.all(color: watched ? LW.yellow : Colors.white24, width: watched ? 2 : 1),
+        border: Border.all(color: watched ? LW.yellow : LW.faint(0.24), width: watched ? 2 : 1),
       ),
       alignment: Alignment.center,
-      child: Text(lifter.initials,
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: size * 0.36, color: Colors.white)),
+      child: Text(
+        lifter.initials,
+        style: TextStyle(fontWeight: FontWeight.w800, fontSize: size * 0.36, color: Colors.white),
+      ),
     );
   }
 }
@@ -479,30 +465,35 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-        child: Row(
-          children: [
-            Text(text.toUpperCase(),
-                style: const TextStyle(color: LW.text2, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
-            const Spacer(),
-            ?trailing,
-          ],
+    padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text.toUpperCase(),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: LW.text2, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.4),
+          ),
         ),
-      );
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// Result banner text for an attempt (with card reasons when it failed).
 String resultText(Attempt a) {
   if (!a.done) return '';
-  if (a.juryOverride) return a.isGood ? 'GOOD LIFT · jury overturned' : 'NO LIFT · jury overturned';
-  if (a.isGood) return 'GOOD LIFT · ${a.whiteLights}–${a.redLights}';
+  if (a.juryOverride) return a.isGood ? tr('GOOD LIFT · jury overturned') : tr('NO LIFT · jury overturned');
+  if (a.isGood) return tr('GOOD LIFT · {0}–{1}', [a.whiteLights, a.redLights]);
   final cards = a.cards;
   final why = cards.isEmpty ? '' : ' · ${CardRules.headline(a.lift, cards.first)}';
-  return 'NO LIFT · ${a.redLights}–${a.whiteLights}$why';
+  return tr('NO LIFT · {0}–{1}{2}', [a.redLights, a.whiteLights, why]);
 }
 
 String outText(int? out, {bool estimated = false}) {
-  if (out == null) return 'Done';
+  if (out == null) return tr('Done');
   if (out <= 2) return LiftingOrder.outLabel(out).toLowerCase();
-  return '${estimated ? '~' : ''}$out out';
+  return '${estimated ? '~' : ''}${tr('{0} out', [out])}';
 }

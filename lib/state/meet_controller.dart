@@ -10,6 +10,7 @@ import '../data/liftingcast_client.dart';
 import '../data/roster_import.dart';
 import '../data/roster_scout.dart';
 import '../data/meet_directory.dart';
+import '../data/meet_parts.dart';
 import '../data/opl_cross_check.dart';
 import '../data/opl_meets.dart';
 import '../data/qualifying_totals.dart';
@@ -17,10 +18,13 @@ import '../engine/lifting_order.dart';
 import '../engine/scoring.dart';
 import '../engine/scoring_checks.dart';
 import '../models/meet_models.dart';
+import 'account.dart';
+import 'app_settings.dart';
 import 'meet_feed.dart';
-import 'multi_day_feed.dart';
+import 'network_status.dart';
 import 'replay_feed.dart';
 
+import '../l10n/l10n.dart';
 /// Something worth a toast: an attempt result or a watched lifter moving up.
 sealed class MeetEvent {
   const MeetEvent(this.lifter);
@@ -81,18 +85,35 @@ class LaterSession {
   /// "Session 3": what has to finish first.
   final String after;
 
-  static const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
   /// "Starts Sun 2:00 PM", "Sun", "After session 3".
   String get detail {
     final s = start;
-    if (s != null) {
-      final h = s.hour % 12 == 0 ? 12 : s.hour % 12;
-      return 'Starts ${_wd[s.weekday - 1]} $h:${s.minute.toString().padLeft(2, '0')} ${s.hour < 12 ? 'AM' : 'PM'}';
-    }
-    if (dayDate != null) return '${_wd[dayDate!.weekday - 1]} ${dayDate!.month}/${dayDate!.day}';
-    return after.isEmpty ? 'Later session' : 'After ${after.toLowerCase()}';
+    if (s != null) return tr('Starts {0}', [fmtWeekdayTime(s)]);
+    if (dayDate != null) return fmtDate(dayDate!, 'MEd');
+    return after.isEmpty ? tr('Later session') : tr('After {0}', [after.toLowerCase()]);
   }
+}
+
+/// The phone went offline, or came back and caught up.
+class ConnectionNotice {
+  const ConnectionNotice({required this.online, this.caughtUp = 0});
+
+  final bool online;
+
+  /// Results that came in while offline, applied on the way back.
+  final int caughtUp;
+}
+
+/// A readable message for a failed load: offline, unreachable, or the
+/// source's own words.
+String friendlyError(Object e) {
+  final s = '$e';
+  if (RegExp(r'SocketException|ClientException|Failed host lookup|Connection (refused|reset|closed)|XMLHttpRequest|TimeoutException',
+          caseSensitive: false)
+      .hasMatch(s)) {
+    return tr('Couldn\'t reach the server. Check your connection and try again.');
+  }
+  return s.replaceFirst(RegExp(r'^(Exception|Bad state|StateError): '), '');
 }
 
 class QtTarget {
@@ -110,6 +131,12 @@ class MeetController extends ChangeNotifier {
 
   SharedPreferences? _prefs;
 
+  /// Appearance, language and haptics.
+  AppSettings settings = AppSettings();
+
+  /// The Apple or Google account signed in on this device.
+  AccountController account = AccountController();
+
   /// OpenPowerlifting lookups for the lifters of meets that have not
   /// started (and rosters the user imports).
   final RosterScout scout;
@@ -126,7 +153,31 @@ class MeetController extends ChangeNotifier {
   StreamSubscription<MeetState>? _sub;
   final _events = StreamController<MeetEvent>.broadcast();
 
+  /// What the open meet shows: its current [part] (one day, raw or
+  /// equipped). Standings, Best Lifter, teams and QTs come from here.
   MeetState? meet;
+
+  /// The part's day with every lifter on its platforms, raw and equipped:
+  /// the lifting order and the platform cards come from here, so lifters
+  /// out counts everyone who lifts before you.
+  MeetState? get platformMeet => _platformMeet ?? meet;
+  MeetState? _platformMeet;
+
+  /// The separate meets in what is open (days, raw / equipped).
+  List<MeetPart> parts = const [];
+
+  /// The one being shown.
+  MeetPart part = MeetPart.all;
+
+  /// Where the open meet's parts are remembered for the meet list.
+  String? _partsKey;
+
+  /// Shared with the meet list.
+  MeetPartsMemory partsMemory = MeetPartsMemory.instance;
+
+  /// [l] is in the part being shown (not just on the same platform).
+  bool inPart(Lifter l) => meet?.lifters.containsKey(l.id) ?? false;
+
   String? platformId;
   final Map<String, LiftingOrder> _orders = {};
   Set<String> watched = {};
@@ -142,6 +193,52 @@ class MeetController extends ChangeNotifier {
   bool lockScreenEnabled = true;
 
   Stream<MeetEvent> get events => _events.stream;
+
+  // ---------------------------------------------------------------------------
+  // Network
+
+  NetworkStatus? network;
+  StreamSubscription<bool>? _netSub;
+  final _notices = StreamController<ConnectionNotice>.broadcast();
+
+  /// Offline / back-online notices for the toasts.
+  Stream<ConnectionNotice> get notices => _notices.stream;
+
+  bool get offline => network != null && !network!.online;
+
+  bool _catchingUp = false;
+  int _caughtUp = 0;
+
+  /// Follows the phone's network: pauses the live feed when it goes (and
+  /// says so), resumes it from where it left off when it comes back.
+  void attachNetwork(NetworkStatus n) {
+    network = n;
+    _netSub?.cancel();
+    _netSub = n.transitions.listen((on) async {
+      final f = _feed;
+      if (!on) {
+        if (f is Resumable) (f as Resumable).pause();
+        _notices.add(const ConnectionNotice(online: false));
+        notifyListeners();
+        return;
+      }
+      _catchingUp = true;
+      _caughtUp = 0;
+      notifyListeners();
+      try {
+        if (f is Resumable) await (f as Resumable).resume();
+        // Let the caught-up snapshot reach the screens before the summary.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      } finally {
+        _catchingUp = false;
+        _notices.add(ConnectionNotice(online: true, caughtUp: _caughtUp));
+        notifyListeners();
+      }
+    });
+  }
+
+  /// Opening this needs the internet (everything but the demo).
+  static bool _needsNetwork(MeetFeed feed) => feed is! DemoFeed;
   String get status => _feed?.status ?? '';
   bool get isDemo => meet?.source == MeetSource.demo;
   bool get isReplay => meet?.source == MeetSource.replay;
@@ -157,6 +254,15 @@ class MeetController extends ChangeNotifier {
     _prefs ??= await SharedPreferences.getInstance();
     final p = _prefs!;
     scout.prefs ??= p;
+    await settings.load();
+    account.prefs ??= p;
+    await account.load();
+    partsMemory.prefs ??= p;
+    await partsMemory.load();
+    _accountKey = account.storagePrefix;
+    account
+      ..removeListener(_onAccount)
+      ..addListener(_onAccount);
     qtTarget = QtTarget(
       p.getString('qt.meet') ?? qtTarget.meet,
       p.getString('qt.category') ?? '',
@@ -179,17 +285,18 @@ class MeetController extends ChangeNotifier {
       _open(DemoFeed(speed: speed), DemoMeetSimulator.meetId);
 
   /// [opl]: the meet on OpenPowerlifting, when known (for the results check).
-  Future<void> openLiftingCast(String meetId, {OplMeetRef? opl}) =>
-      _open(LiftingCastFeed(meetId), meetId, opl: opl);
+  /// [part]: the day and/or raw or equipped lifters to show.
+  Future<void> openLiftingCast(String meetId, {OplMeetRef? opl, MeetPart? part}) =>
+      _open(LiftingCastFeed(meetId), meetId, opl: opl, part: part, partsKey: meetId);
 
   /// Replays a finished LiftingCast meet from its real attempts.
-  Future<void> openReplay(String meetId, {Lift? startAt, double speed = 1.0, OplMeetRef? opl}) {
+  Future<void> openReplay(String meetId, {Lift? startAt, double speed = 1.0, OplMeetRef? opl, MeetPart? part}) {
     final feed = ReplayFeed(meetId, startAt: startAt, speed: speed);
-    return _open(feed, feed.stateId, opl: opl);
+    return _open(feed, feed.stateId, opl: opl, part: part, partsKey: meetId);
   }
 
   /// Replays a past meet from its OpenPowerlifting attempts.
-  Future<void> openOplReplay(OplMeetRef ref, {Lift? startAt, double speed = 1.0}) {
+  Future<void> openOplReplay(OplMeetRef ref, {Lift? startAt, double speed = 1.0, MeetPart? part}) {
     final feed = ReplayFeed(
       'opl-${ref.key}',
       startAt: startAt,
@@ -204,22 +311,12 @@ class MeetController extends ChangeNotifier {
         }
       },
     );
-    return _open(feed, feed.stateId);
-  }
-
-  /// Opens a meet LiftingCast splits into one meet per day, as one meet.
-  Future<void> openMultiDay({required String name, required List<LcMeetSummary> days, OplMeetRef? opl}) {
-    final sources = [
-      for (var i = 0; i < days.length; i++)
-        DaySource(meetId: days[i].id, number: MeetDirectory.dayOf(days[i].name)?.$2 ?? i + 1, date: days[i].date),
-    ]..sort((a, b) => a.number.compareTo(b.number));
-    final id = 'days:${sources.first.meetId}';
-    return _open(MultiDayFeed(id: id, name: name, days: sources), id, opl: opl);
+    return _open(feed, feed.stateId, part: part, partsKey: 'opl:${ref.key}');
   }
 
   /// Opens any feed (tests use scripted ones).
   @visibleForTesting
-  Future<void> openFeed(MeetFeed feed, String id) => _open(feed, id);
+  Future<void> openFeed(MeetFeed feed, String id, {MeetPart? part}) => _open(feed, id, part: part, partsKey: id);
 
   /// Opens a roster the user imported for a meet not on LiftingCast.
   Future<void> openRoster(RosterDraft draft) async {
@@ -227,14 +324,24 @@ class MeetController extends ChangeNotifier {
     return _open(RosterFeed(draft), draft.id);
   }
 
-  Future<void> _open(MeetFeed feed, String id, {OplMeetRef? opl}) async {
+  Future<void> _open(MeetFeed feed, String id, {OplMeetRef? opl, MeetPart? part, String? partsKey}) async {
+    if (offline && _needsNetwork(feed)) {
+      feed.dispose();
+      error = tr('You\'re offline. Turn off airplane mode or reconnect, then open the meet again.');
+      notifyListeners();
+      return;
+    }
     await _sub?.cancel();
     _feed?.dispose();
     _feed = feed;
     meet = null;
+    _platformMeet = null;
     _raw = null;
     _scoringOverride = null;
     _oplRef = opl;
+    parts = const [];
+    _partsKey = partsKey;
+    this.part = part ?? MeetPart.parse(_prefs?.getString('part.$id')) ?? MeetPart.all;
     lastCrossCheck = null;
     _held.clear();
     _onPlatform.clear();
@@ -261,7 +368,7 @@ class MeetController extends ChangeNotifier {
       if (first != null && meet == null) _onState(first);
       await _prefs?.setString('lastMeet', id);
     } catch (e) {
-      error = '$e';
+      error = offline ? tr('You\'re offline. Turn off airplane mode or reconnect, then open the meet again.') : friendlyError(e);
     } finally {
       loading = false;
       notifyListeners();
@@ -273,19 +380,66 @@ class MeetController extends ChangeNotifier {
     _feed?.dispose();
     _feed = null;
     meet = null;
+    _platformMeet = null;
     _raw = null;
+    parts = const [];
+    part = MeetPart.all;
     _orders.clear();
     notifyListeners();
   }
 
+  /// Shows another of the open meet's separate meets (a day, raw or
+  /// equipped).
+  void selectPart(MeetPart p) {
+    final raw = _raw;
+    if (p == part || raw == null || !parts.contains(p)) return;
+    Haptic.select();
+    part = p;
+    final id = _watchMeetId;
+    if (id != null) _prefs?.setString('part.$id', p.key);
+    platformId = null;
+    _held.clear();
+    _onPlatform.clear();
+    meet = null; // a different meet: no result events for the switch
+    _onState(raw);
+  }
+
+  /// The part to show when none was picked (or it no longer exists):
+  /// today's day, else the first day with lifting left; then whichever of
+  /// raw and equipped is on a platform now, else raw.
+  MeetPart _defaultPart(MeetState all, List<MeetPart> ps) {
+    if (ps.isEmpty) return MeetPart.all;
+    if (ps.length == 1) return ps.first;
+    final dayList = {for (final p in ps) p.day}.toList();
+    var day = dayList.first;
+    if (dayList.length > 1) {
+      final now = DateTime.now();
+      int? today;
+      for (final d in all.days) {
+        final t = d.date;
+        if (t != null && t.year == now.year && t.month == now.month && t.day == now.day) today = d.number;
+      }
+      bool left(Lifter l) => Lift.values.any((x) => l.attemptsFor(x).length < 3 || l.attemptsFor(x).any((a) => !a.done));
+      day = today ?? dayList.firstWhere((d) => all.lifters.values.any((l) => l.day == d && left(l)), orElse: () => dayList.first);
+    }
+    final onDay = [for (final p in ps) if (p.day == day) p];
+    if (onDay.length == 1) return onDay.first;
+    for (final p in all.platforms) {
+      final l = all.lifter(p.current?.lifterId);
+      if (l == null || (day != null && l.day != day)) continue;
+      for (final x in onDay) {
+        if (x.equipment == l.kind) return x;
+      }
+    }
+    return onDay.first;
+  }
+
   void _onState(MeetState raw) {
     _raw = raw;
-    final next = _decorate(raw);
     final prev = meet;
-    meet = next;
-    _orders.clear();
-    _updateHolds(next);
-    _autoScout(next);
+    final (onDay, next) = _apply(raw);
+    _updateHolds(onDay);
+    _autoScout(onDay);
     platformId ??= _defaultPlatform(next);
     if (next.platform(platformId) == null) platformId = _defaultPlatform(next);
     if (prev != null) _diff(prev, next);
@@ -365,7 +519,7 @@ class MeetController extends ChangeNotifier {
     if (soonest != null) {
       _holdTimer = Timer(soonest.difference(now) + const Duration(milliseconds: 20), () {
         _held.removeWhere((_, h) => !DateTime.now().isBefore(h.until));
-        _updateHolds(meet ?? next);
+        _updateHolds(platformMeet ?? next);
         notifyListeners();
       });
     }
@@ -385,7 +539,7 @@ class MeetController extends ChangeNotifier {
     if (m == null || nextFor(l) == null) return null;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final dayDate = m.days.length >= l.day ? m.days[l.day - 1].date : null;
+    final dayDate = m.day(l.day)?.date;
     final laterDay = dayDate != null && DateTime(dayDate.year, dayDate.month, dayDate.day).isAfter(today);
     final run = runningLifter(l.platformId);
     final laterSession = run != null &&
@@ -401,7 +555,21 @@ class MeetController extends ChangeNotifier {
   }
 
   /// "Session 3 · Flight A" (with the day for multi-day meets).
-  String sessionAndFlight(Lifter l) => '${meet?.sessionLabel(l) ?? 'Session ${l.session}'} · Flight ${l.flight}';
+  String sessionAndFlight(Lifter l) =>
+      '${platformMeet?.sessionLabel(l) ?? tr('Session {0}', [l.session])} · ${tr('Flight {0}', [l.flight])}';
+
+  /// "Platform 1", from a platform's name ("1", "A" or "Platform 2").
+  String platformLabel(String? id) {
+    final name = platformMeet?.platform(id)?.name.trim() ?? '';
+    if (name.isEmpty) return '';
+    return RegExp(r'^[A-Za-z0-9]{1,3}$').hasMatch(name) ? tr('Platform {0}', [name]) : name;
+  }
+
+  /// Where and when [l] lifts: "Platform 1 · Session 2 · Flight B".
+  String placeLabel(Lifter l) {
+    final p = platformLabel(l.platformId);
+    return [if (p.isNotEmpty) p, sessionAndFlight(l)].join(' · ');
+  }
 
   /// The platform runs more than one session (or the meet more than one day).
   bool hasSessions(String? platform) {
@@ -578,9 +746,27 @@ class MeetController extends ChangeNotifier {
   void _redecorate() {
     final raw = _raw;
     if (raw == null) return;
-    meet = _decorate(raw);
-    _orders.clear();
+    _apply(raw);
     notifyListeners();
+  }
+
+  /// Decorates the feed's meet and narrows it to the part being shown:
+  /// [platformMeet] gets the part's day with every lifter, [meet] only the
+  /// part's lifters. Returns both.
+  (MeetState, MeetState) _apply(MeetState raw) {
+    final all = _decorate(raw);
+    parts = all.parts;
+    if (!parts.contains(part)) part = _defaultPart(all, parts);
+    final key = _partsKey;
+    if (key != null && (raw.source == MeetSource.liftingCast || raw.source == MeetSource.replay)) {
+      partsMemory.remember(key, parts);
+    }
+    final onDay = all.only(MeetPart(day: part.day));
+    final shown = onDay.only(MeetPart(equipment: part.equipment));
+    _platformMeet = onDay;
+    meet = shown;
+    _orders.clear();
+    return (onDay, shown);
   }
 
   /// Adds imported lifters, OpenPowerlifting scouting and the chosen
@@ -622,6 +808,7 @@ class MeetController extends ChangeNotifier {
   }
 
   void selectPlatform(String id) {
+    Haptic.select();
     platformId = id;
     notifyListeners();
   }
@@ -630,7 +817,7 @@ class MeetController extends ChangeNotifier {
   // Derived data
 
   LiftingOrder orderFor(String? platform) {
-    final m = meet;
+    final m = platformMeet;
     if (m == null || platform == null) return LiftingOrder.empty;
     return _orders.putIfAbsent(platform, () => LiftingOrder.build(m, platform));
   }
@@ -706,6 +893,7 @@ class MeetController extends ChangeNotifier {
   // Watchlist
 
   void toggleWatch(String id) {
+    Haptic.select();
     if (!watched.remove(id)) watched.add(id);
     if (meet case final m?) _autoScout(m);
     if (primaryId == id && !watched.contains(id)) {
@@ -717,18 +905,23 @@ class MeetController extends ChangeNotifier {
   }
 
   void setPrimary(String id) {
+    Haptic.select();
     watched.add(id);
     primaryId = id;
     _saveWatch();
     notifyListeners();
   }
 
+  /// Watch lists are kept per account (the device's when signed out). An
+  /// account with no list for a meet starts from the device's.
   void _loadWatch(String meetId) {
     final p = _prefs;
-    final saved = p?.getStringList('watch.$meetId');
+    final mine = account.storagePrefix;
+    final key = p?.getStringList('${mine}watch.$meetId') != null ? mine : '';
+    final saved = p?.getStringList('${key}watch.$meetId');
     if (saved != null) {
       watched = saved.toSet();
-      primaryId = p?.getString('primary.$meetId');
+      primaryId = p?.getString('${key}primary.$meetId');
     } else {
       watched = {};
       primaryId = null;
@@ -741,8 +934,22 @@ class MeetController extends ChangeNotifier {
   void _saveWatch() {
     final id = _watchMeetId;
     if (id == null) return;
-    _prefs?.setStringList('watch.$id', watched.toList());
-    if (primaryId != null) _prefs?.setString('primary.$id', primaryId!);
+    final mine = account.storagePrefix;
+    _prefs?.setStringList('${mine}watch.$id', watched.toList());
+    if (primaryId != null) _prefs?.setString('${mine}primary.$id', primaryId!);
+  }
+
+  String? _accountKey;
+
+  /// Signing in or out swaps in that account's watch list for the open meet.
+  void _onAccount() {
+    final key = account.storagePrefix;
+    if (key == _accountKey) return;
+    _accountKey = key;
+    final id = _watchMeetId;
+    if (id == null) return;
+    _loadWatch(id);
+    notifyListeners();
   }
 
   // ---------------------------------------------------------------------------
@@ -791,6 +998,11 @@ class MeetController extends ChangeNotifier {
         for (final a in l.attemptsFor(lift)) {
           final before = old.attempt(lift, a.number);
           if (a.done && (before == null || !before.done)) {
+            if (_catchingUp) {
+              // Results missed while offline: one summary, not a toast each.
+              _caughtUp++;
+              continue;
+            }
             _events.add(
                 AttemptResultEvent(l, a, watched: watched.contains(l.id)));
             final qt = qtFor(l);
@@ -827,6 +1039,9 @@ class MeetController extends ChangeNotifier {
     scout.removeListener(_redecorate);
     scout.dispose();
     _holdTimer?.cancel();
+    account.removeListener(_onAccount);
+    _netSub?.cancel();
+    _notices.close();
     _events.close();
     super.dispose();
   }

@@ -4,6 +4,7 @@ import '../models/meet_models.dart';
 import 'lifting_order.dart';
 import 'scoring.dart';
 
+import '../l10n/l10n.dart';
 /// How attempts are going in this meet: make rates per attempt, the usual
 /// jump after a good lift, and how openers compare between lifts. Each one
 /// is blended with typical meet numbers so forecasts work from the first
@@ -205,11 +206,11 @@ enum RaceStatus { clinched, leading, contender, longShot, out }
 
 extension RaceStatusX on RaceStatus {
   String get label => switch (this) {
-        RaceStatus.clinched => 'CLINCHED',
-        RaceStatus.leading => 'LEADING',
-        RaceStatus.contender => 'IN THE RUNNING',
-        RaceStatus.longShot => 'LONG SHOT',
-        RaceStatus.out => 'OUT OF REACH',
+        RaceStatus.clinched => tr('CLINCHED'),
+        RaceStatus.leading => tr('LEADING'),
+        RaceStatus.contender => tr('IN THE RUNNING'),
+        RaceStatus.longShot => tr('LONG SHOT'),
+        RaceStatus.out => tr('OUT OF REACH'),
       };
 
   bool get alive => this != RaceStatus.out;
@@ -249,7 +250,7 @@ class RaceFilter {
   String get key => '$gender|$division|$equipment';
 
   String get title {
-    final g = switch (gender) { 'M' => 'Men', 'F' => 'Women', _ => gender };
+    final g = switch (gender) { 'M' => tr('Men'), 'F' => tr('Women'), _ => gender };
     return [g, ?equipment, ?division].join(' · ');
   }
 }

@@ -1,5 +1,5 @@
 name: liftwatch
-description: "Live powerlifting meet tracker"
+description: "LiftWatch: live powerlifting meets, every attempt, light and card, and how many lifters out your lifter is."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -9,11 +9,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # followed by an optional build number separated by a +.
 # Both the version and the builder number may be overridden in flutter
 # build by specifying --build-name and --build-number, respectively.
-# In Android, build-name is used as versionName while build-number used as versionCode.
-# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
-# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
-# Read more about iOS versioning at
-# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# The build name is the version people see in the store; the build number
+# increases with every upload.
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
 version: 1.0.0+1
@@ -46,6 +43,13 @@ dependencies:
   flutter_local_notifications: ^23.0.2
   shared_preferences: ^2.5.6
   http: ^1.6.0
+  connectivity_plus: ^7.3.2
+  google_sign_in: ^7.2.0
+  sign_in_with_apple: ^8.2.0
+  intl: ^0.20.3
+  flutter_localizations:
+    sdk: flutter
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:

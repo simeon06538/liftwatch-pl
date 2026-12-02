@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -15,6 +16,8 @@ import 'lock_preview_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+import '../l10n/l10n.dart';
+
 class WatchScreen extends StatelessWidget {
   const WatchScreen({super.key});
 
@@ -26,19 +29,19 @@ class WatchScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
       children: [
-        const MeetHeader(title: 'Watch'),
+        MeetHeader(title: tr('Watch')),
         const PreMeetBanner(),
         const SizedBox(height: 8),
         if (me == null)
           Glass(
             child: Column(
               children: [
-                const Text('Pick the lifter you are following.', style: TextStyle(color: LW.text2)),
+                Text(tr('Pick the lifter you are following.'), style: TextStyle(color: LW.text2)),
                 const SizedBox(height: 10),
                 FilledButton.icon(
                   onPressed: () => _pickLifters(context),
                   icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('Choose lifters'),
+                  label: Text(tr('Choose lifters')),
                 ),
               ],
             ),
@@ -51,50 +54,55 @@ class WatchScreen extends StatelessWidget {
             child: FilledButton.icon(
               onPressed: () => showCompareSheet(context, meId: me.id),
               icon: const Icon(Icons.compare_arrows_rounded),
-              label: const Text('Compare head to head', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              label: Text(tr('Compare head to head'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
             ),
           ),
         ],
-        SectionTitle('Rivals · total needed to beat them',
-            trailing: TextButton.icon(
-              onPressed: () => _pickLifters(context),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add'),
-            )),
+        SectionTitle(
+          tr('Rivals · total needed to beat them'),
+          trailing: TextButton.icon(
+            onPressed: () => _pickLifters(context),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: Text(tr('Add')),
+          ),
+        ),
         if (me != null && rivals.isEmpty)
-          const Glass(
-            child: Text('Add rivals to see the total your lifter needs to pass them.',
-                style: TextStyle(color: LW.text2)),
+          Glass(
+            child: Text(tr('Add rivals to see the total your lifter needs to pass them.'), style: TextStyle(color: LW.text2)),
           ),
         for (final r in rivals)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _RivalTile(need: r),
           ),
-        const SectionTitle('Lock screen'),
+        SectionTitle(tr('Lock screen')),
         Glass(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           child: Column(
             children: [
-              SwitchListTile(
+              SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 value: c.lockScreenEnabled,
                 onChanged: c.setLockScreen,
-                title: const Text('Show on lock screen'),
-                subtitle: const Text(
-                  'Android: widget + ongoing notification (keeps updating while locked). '
-                  'iOS: lock-screen widget + Live Activity.',
+                title: Text(tr('Show on lock screen')),
+                subtitle: Text(
+                  // Each phone names only its own lock-screen features.
+                  defaultTargetPlatform == TargetPlatform.iOS
+                      ? tr('Lock-screen widget and a Live Activity that updates while the phone is locked.')
+                      : tr('Lock-screen widget and a notification that keeps updating while the phone is locked.'),
                   style: TextStyle(color: LW.text2, fontSize: 12),
                 ),
               ),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => MeetScope(controller: c, child: const LockPreviewScreen()),
-                  )),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => MeetScope(controller: c, child: const LockPreviewScreen()),
+                    ),
+                  ),
                   icon: const Icon(Icons.phonelink_lock_rounded, size: 18),
-                  label: const Text('Preview lock screen'),
+                  label: Text(tr('Preview lock screen')),
                 ),
               ),
             ],
@@ -112,7 +120,8 @@ class _PrimaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MeetScope.of(context);
-    final meet = c.meet!;
+    final meet = c.meet;
+    if (meet == null) return const SizedBox.shrink();
     final out = c.liftersOut(lifter);
     final next = c.nextFor(lifter);
     final est = c.orderFor(lifter.platformId).isEstimate(lifter.id);
@@ -136,14 +145,24 @@ class _PrimaryCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('MY LIFTER',
-                          style: TextStyle(color: LW.accent2, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
+                      Text(
+                        tr('MY LIFTER'),
+                        style: TextStyle(color: LW.accent2, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.3),
+                      ),
                       Text(lifter.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                      Text('${lifter.team} · ${lifter.weightClass} kg ${lifter.equipment} · ${lifter.division}',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: LW.text2, fontSize: 12.5)),
-                      if (c.hasSessions(lifter.platformId))
-                        Text(c.sessionAndFlight(lifter),
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: LW.text3, fontSize: 12)),
+                      Text(
+                        tr('{0} · {1} kg {2} · {3}', [lifter.team, lifter.weightClass, lifter.equipment, lifter.division]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: LW.text2, fontSize: 12.5),
+                      ),
+                      if (lifter.platformId.isNotEmpty)
+                        Text(
+                          c.placeLabel(lifter),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: LW.text3, fontSize: 12),
+                        ),
                     ],
                   ),
                 ),
@@ -153,25 +172,28 @@ class _PrimaryCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                OutBadge(out: out, estimated: est, big: true, session: later?.label)
-                    .animate(key: ValueKey(out))
-                    .scale(begin: const Offset(0.9, 0.9), duration: 250.ms, curve: Curves.easeOutBack),
+                OutBadge(
+                  out: out,
+                  estimated: est,
+                  big: true,
+                  session: later?.label,
+                ).animate(key: ValueKey(out)).scale(begin: const Offset(0.9, 0.9), duration: 250.ms, curve: Curves.easeOutBack),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        next == null
-                            ? 'Finished'
-                            : 'Next: ${next.label} · ${next.weight == null ? 'TBD' : fmtW(meet, next.weight!)}',
+                        next == null ? tr('Finished') : tr('Next: {0} · {1}', [next.label, next.weight == null ? tr('TBD') : fmtW(meet, next.weight!)]),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       if (later != null)
-                        Text(later.detail, style: const TextStyle(color: LW.text2, fontSize: 12.5))
+                        Text(later.detail, style: TextStyle(color: LW.text2, fontSize: 12.5))
                       else if (out != null && out > 0)
-                        Text('About ${LiftingOrder.estimateWait(out).inMinutes} min away',
-                            style: const TextStyle(color: LW.text2, fontSize: 12.5)),
+                        Text(
+                          tr('About {0} min away', [LiftingOrder.estimateWait(out).inMinutes]),
+                          style: TextStyle(color: LW.text2, fontSize: 12.5),
+                        ),
                     ],
                   ),
                 ),
@@ -180,10 +202,12 @@ class _PrimaryCard extends StatelessWidget {
             const SizedBox(height: 14),
             Row(
               children: [
-                _Stat('Total', total > 0 ? fmtW(meet, total) : '—'),
-                _Stat('If all good', projected > 0 ? fmtW(meet, projected) : '—'),
-                _Stat('Best S/B/D',
-                    '${fmtNum(Scoring.best(lifter, Lift.squat))}/${fmtNum(Scoring.best(lifter, Lift.bench))}/${fmtNum(Scoring.best(lifter, Lift.deadlift))}'),
+                _Stat(tr('Total'), total > 0 ? fmtW(meet, total) : '—'),
+                _Stat(tr('If all good'), projected > 0 ? fmtW(meet, projected) : '—'),
+                _Stat(
+                  tr('Best S/B/D'),
+                  '${fmtNum(Scoring.best(lifter, Lift.squat))}/${fmtNum(Scoring.best(lifter, Lift.bench))}/${fmtNum(Scoring.best(lifter, Lift.deadlift))}',
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -206,14 +230,20 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label.toUpperCase(), style: const TextStyle(color: LW.text3, fontSize: 10, fontWeight: FontWeight.w800)),
-            Text(value, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, fontFeatures: LW.tabular)),
-          ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(color: LW.text3, fontSize: 10, fontWeight: FontWeight.w800),
         ),
-      );
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, fontFeatures: LW.tabular),
+        ),
+      ],
+    ),
+  );
 }
 
 /// "Best Lifter (Men): 14% · #3 · forecast 402.1 DOTS" (or GL / % of WR).
@@ -232,17 +262,17 @@ class _BestLifterLine extends StatelessWidget {
     final pct = e.winChance >= 0.995
         ? '100%'
         : e.winChance > 0 && e.winChance < 0.01
-            ? '<1%'
-            : '${(e.winChance * 100).round()}%';
+        ? '<1%'
+        : '${(e.winChance * 100).round()}%';
     return Row(
       children: [
-        const Icon(Icons.military_tech_rounded, size: 18, color: LW.accent2),
+        Icon(Icons.military_tech_rounded, size: 18, color: LW.accent2),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            'Best Lifter (${race.filter.title}): ${e.status.alive ? '$pct · #$rank' : 'out of reach'} · '
-            'forecast ${f.meet.scoring.format(e.forecast.expectedScore)}',
-            style: const TextStyle(color: LW.text2, fontSize: 12.5, fontWeight: FontWeight.w700),
+            '${tr('Best Lifter ({0})', [race.filter.title])}: ${e.status.alive ? '$pct · #$rank' : tr('out of reach')} · '
+            '${tr('forecast {0}', [f.meet.scoring.format(e.forecast.expectedScore)])}',
+            style: TextStyle(color: LW.text2, fontSize: 12.5, fontWeight: FontWeight.w700),
           ),
         ),
       ],
@@ -267,7 +297,7 @@ class _QtProgress extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('QT · $meetName · $category', style: const TextStyle(color: LW.text2, fontSize: 12)),
+        Text(tr('QT · {0} · {1}', [meetName, category]), style: TextStyle(color: LW.text2, fontSize: 12)),
         const SizedBox(height: 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
@@ -275,9 +305,15 @@ class _QtProgress extends StatelessWidget {
             height: 10,
             child: Stack(
               children: [
-                Container(color: const Color(0x22FFFFFF)),
-                FractionallySizedBox(widthFactor: projFrac, child: Container(color: color.withValues(alpha: 0.3))),
-                FractionallySizedBox(widthFactor: frac, child: Container(color: color)),
+                Container(color: LW.faint(0.13)),
+                FractionallySizedBox(
+                  widthFactor: projFrac,
+                  child: Container(color: color.withValues(alpha: 0.3)),
+                ),
+                FractionallySizedBox(
+                  widthFactor: frac,
+                  child: Container(color: color),
+                ),
               ],
             ),
           ),
@@ -285,10 +321,10 @@ class _QtProgress extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           need.reached
-              ? 'Qualified · ${fmtW(meet, need.target)} reached'
+              ? tr('Qualified · {0} reached', [fmtW(meet, need.target)])
               : need.remainingLabel.isEmpty
-                  ? 'Missed the ${fmtW(meet, need.target)} QT'
-                  : 'QT ${fmtW(meet, need.target)} → needs ${fmtW(meet, need.remaining)} ${need.remainingLabel}',
+              ? tr('Missed the {0} QT', [fmtW(meet, need.target)])
+              : tr('QT {0} → needs {1} {2}', [fmtW(meet, need.target), fmtW(meet, need.remaining), need.remainingLabel]),
           style: TextStyle(color: color, fontWeight: FontWeight.w800),
         ),
       ],
@@ -303,15 +339,16 @@ class _RivalTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MeetScope.of(context);
-    final meet = c.meet!;
+    final meet = c.meet;
+    if (meet == null) return const SizedBox.shrink();
     final r = need.rival;
     final n = need.need;
     final out = c.liftersOut(r);
     final verdict = n.reached
-        ? 'Ahead · already past ${fmtW(meet, need.rivalTotal)}'
+        ? tr('Ahead · already past {0}', [fmtW(meet, need.rivalTotal)])
         : n.remainingLabel.isEmpty
-            ? 'Finished behind'
-            : 'Needs ${fmtW(meet, n.remaining)} ${n.remainingLabel}';
+        ? tr('Finished behind')
+        : tr('Needs {0} {1}', [fmtW(meet, n.remaining), n.remainingLabel]);
     final color = n.reached ? LW.good : (n.remainingLabel.isEmpty ? LW.red : LW.yellow);
 
     return Slidable(
@@ -325,14 +362,14 @@ class _RivalTile extends StatelessWidget {
             backgroundColor: LW.accent,
             foregroundColor: Colors.white,
             icon: Icons.person_pin_rounded,
-            label: 'Follow',
+            label: tr('Follow'),
           ),
           SlidableAction(
             onPressed: (_) => c.toggleWatch(r.id),
             backgroundColor: LW.red,
             foregroundColor: Colors.white,
             icon: Icons.star_border_rounded,
-            label: 'Unwatch',
+            label: tr('Unwatch'),
           ),
         ],
       ),
@@ -352,16 +389,20 @@ class _RivalTile extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(r.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                        Text('${r.team} · ${r.weightClass} kg · ${r.bodyweight == null ? '' : '${fmtNum(r.bodyweight!)} bw'}',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: LW.text3, fontSize: 11.5)),
+                        Text(
+                          '${r.team} · ${tr('{0} kg', [r.weightClass])} · ${r.bodyweight == null ? '' : tr('{0} bw', [fmtNum(r.bodyweight!)])}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: LW.text3, fontSize: 11.5),
+                        ),
                       ],
                     ),
                   ),
                   OutBadge(out: out, estimated: c.orderFor(r.platformId).isEstimate(r.id), session: c.laterSession(r)?.label),
                   IconButton(
-                    tooltip: 'Compare head to head',
+                    tooltip: tr('Compare head to head'),
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.compare_arrows_rounded, color: LW.accent2),
+                    icon: Icon(Icons.compare_arrows_rounded, color: LW.accent2),
                     onPressed: () => showCompareSheet(context, meId: c.primaryId, themId: r.id),
                   ),
                 ],
@@ -371,18 +412,23 @@ class _RivalTile extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${need.rivalProjected ? 'Could reach' : 'Total'} ${fmtW(meet, need.rivalTotal)}'
-                      '${need.tieWins ? ' · tie goes to you (lighter)' : ''}',
-                      style: const TextStyle(color: LW.text2, fontSize: 12.5),
+                      '${need.rivalProjected ? tr('Could reach') : tr('Total')} ${fmtW(meet, need.rivalTotal)}'
+                      '${need.tieWins ? ' · ${tr('a tie goes to you (lighter)')}' : ''}',
+                      style: TextStyle(color: LW.text2, fontSize: 12.5),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
-              Text(verdict, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 16)),
+              Text(
+                verdict,
+                style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 16),
+              ),
               if (!n.reached && n.remainingLabel == 'deadlift' && n.currentBestOnRemaining > 0)
-                Text('Current best deadlift ${fmtW(meet, n.currentBestOnRemaining)}',
-                    style: const TextStyle(color: LW.text3, fontSize: 11.5)),
+                Text(
+                  tr('Current best deadlift {0}', [fmtW(meet, n.currentBestOnRemaining)]),
+                  style: TextStyle(color: LW.text3, fontSize: 11.5),
+                ),
             ],
           ),
         ),
@@ -414,10 +460,11 @@ class _LifterPickerState extends State<_LifterPicker> {
   @override
   Widget build(BuildContext context) {
     final MeetController c = MeetScope.of(context);
-    final lifters = c.meet!.lifters.values
-        .where((l) => _q.isEmpty || '${l.name} ${l.team}'.toLowerCase().contains(_q))
-        .toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
+    final lifters =
+        (c.meet?.lifters ?? const <String, Lifter>{}).values
+            .where((l) => _q.isEmpty || '${l.name} ${l.team}'.toLowerCase().contains(_q))
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name));
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.8,
       child: Column(
@@ -426,9 +473,9 @@ class _LifterPickerState extends State<_LifterPicker> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
               autofocus: false,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search_rounded),
-                hintText: 'Search lifters or teams',
+                hintText: tr('Search lifters or teams'),
                 border: OutlineInputBorder(),
               ),
               onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
@@ -443,19 +490,18 @@ class _LifterPickerState extends State<_LifterPicker> {
                 return ListTile(
                   leading: LifterAvatar(lifter: l, size: 34, watched: watched),
                   title: Text(l.name),
-                  subtitle: Text('${l.team.isEmpty ? 'Unattached' : l.team} · ${l.weightClass} · flight ${l.flight}'),
+                  subtitle: Text('${l.team.isEmpty ? tr('Unattached') : l.team} · ${l.weightClass} · ${c.placeLabel(l)}'),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        tooltip: 'Make my lifter',
+                        tooltip: tr('Make my lifter'),
                         icon: Icon(Icons.person_pin_rounded, color: c.primaryId == l.id ? LW.accent2 : LW.text3),
                         onPressed: () => c.setPrimary(l.id),
                       ),
                       IconButton(
-                        tooltip: watched ? 'Stop watching' : 'Watch',
-                        icon: Icon(watched ? Icons.star_rounded : Icons.star_outline_rounded,
-                            color: watched ? LW.yellow : LW.text3),
+                        tooltip: watched ? tr('Stop watching') : tr('Watch'),
+                        icon: Icon(watched ? Icons.star_rounded : Icons.star_outline_rounded, color: watched ? LW.yellow : LW.text3),
                         onPressed: () => c.toggleWatch(l.id),
                       ),
                     ],

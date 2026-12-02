@@ -8,6 +8,7 @@ import '../models/meet_models.dart';
 import '../state/meet_feed.dart';
 import 'opl_meets.dart';
 
+import '../l10n/l10n.dart';
 /// One name on a roster someone pasted or linked.
 class RosterEntry {
   const RosterEntry({required this.name, this.gender = '', this.weightClass = '', this.team = ''});
@@ -82,7 +83,7 @@ class RosterDraft {
       },
       platforms: const [PlatformState(id: platform, name: 'Roster')],
       scoring: ScoringFormulaX.forMeet(name, federation),
-      note: 'Roster you imported. Forecasts come from each lifter\'s OpenPowerlifting history.',
+      note: tr('Roster you imported. Forecasts come from each lifter\'s OpenPowerlifting history.'),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:home_widget/home_widget.dart';
 import '../state/meet_controller.dart';
 import 'widget_snapshot.dart';
 
+import '../l10n/l10n.dart';
 /// Pushes the watched lifter's status to the lock screen.
 ///
 /// * Android: home-screen widget (`LiftWatchWidgetProvider`) plus an ongoing,
@@ -99,9 +100,9 @@ class LockScreenBridge {
   AndroidNotificationDetails _details(WidgetSnapshot s) =>
       AndroidNotificationDetails(
         'liftwatch_live',
-        'Live meet tracking',
+        tr('Live meet tracking'),
         channelDescription:
-            'Shows how many lifters out your lifter is, on the lock screen.',
+            tr('Shows how many lifters out your lifter is, on the lock screen.'),
         importance: Importance.low,
         priority: Priority.low,
         ongoing: true,

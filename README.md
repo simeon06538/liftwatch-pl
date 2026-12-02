@@ -19,7 +19,7 @@ and [docs/liftwatch-planning-session.png](docs/liftwatch-planning-session.png).
 | **Best** | Best Lifter race by the meet's formula (DOTS, IPF GL points, or % of world record for the Sheffield): each lifter's forecast, range (banked → every attempt good), win chance and status (clinched / leading / in the running / long shot / out of reach), plus the total each contender needs to pass the favourite. Split by gender, and by raw / equipped when a meet has both |
 | **Teams** | Team points in the meet (12-9-8-…), and a directory of 293 teams seen on LiftingCast (LSU Powerlifting, Team Challenge, Flexx Training Systems, …) |
 | **QTs** | USAPL 2027 Nationals (open / junior / teen / youth / masters, raw and equipped), Collegiate Nationals (team-roster and independent), High School, Regionals, Bench & special nationals. Powerlifting America Age Division, Collegiate and Bench Nationals. Can be set as the target for watched lifters |
-| **Lock screen** | Android home / lock-screen widget + ongoing notification (foreground service keeps polling while locked). iOS lock-screen widget + Live Activity. An in-app preview shows both |
+| **Lock screen** | A lock-screen widget and a Live Activity on iPhone and iPad; on other phones a home-screen widget and a notification that keeps updating while the phone is locked. An in-app preview shows both |
 
 The lifter sheet adds every attempt with lights and card reasons, an attempt
 chart, Best Lifter points, the forecast (total, range, bomb risk), the
@@ -75,33 +75,44 @@ and Powerlifting America publish official results on their Lifting Database
 after a meet. Neither is read yet: GoodLift had no event running to test
 against, and the Sheffield and US meets run on LiftingCast.
 
-### Multi-day meets, sessions and flights
+### Separate meets: days, raw and equipped; sessions, flights and platforms
 
-LiftingCast runs a multi-day meet one of two ways, and both are handled:
+What LiftingCast publishes as one meet can hold several competitions. LiftWatch
+treats each as **a meet of its own** (`MeetPart` in `lib/models/meet_models.dart`):
 
-- **One LiftingCast meet per day** ("IPL World Championship Day 1 / Day 2 /
-  Day 3", "Texas Collegiate State Championships" + "… - Day 2"): the list shows
-  one row ("3 DAYS · Nov 20–22") and opens every day as **one meet**
-  (`lib/state/multi_day_feed.dart`). Lifters are tagged with their day and
-  platforms are named "Day 2 · Platform 1", so Best Lifter, team points, rivals
-  and head to head cover the whole event. Today's day is followed live (with
-  the every-second check); the other days are re-checked every 30 s. The ⋮ menu
-  replays any single day.
-- **One LiftingCast meet spanning days** (Atlanta Open 2026: Saturday sessions
-  1 and Primetime, Sunday sessions 3 and 4, but dated Saturday only):
-  LiftingCast stores no dates per session, so the days and each session's
-  start time are read from the meet's published schedule
-  (`lib/data/meet_schedule.dart`). Recent meets in the list are looked up once
-  each, so a two-day meet stays under **Today** on its second day.
+- **Each day of a multi-day meet.** LiftingCast runs these one of two ways:
+  one meet per day ("IPL World Championship Day 1 / Day 2 / Day 3", "Texas
+  Collegiate State Championships" + "… - Day 2"), or one meet over several
+  days with the days only in its published schedule (Atlanta Open 2026:
+  Saturday sessions 1 and Primetime, Sunday sessions 3 and 4; read by
+  `lib/data/meet_schedule.dart`). Either way the list shows one row per day
+  ("Atlanta Open 2026 · Day 2", **DAY 2 OF 2**), dated that day, and each opens
+  that day only.
+- **Raw and equipped.** Where a meet (or a day) has both, they are two meets:
+  "Day 1 · Raw" and "Day 1 · Equipped", each with its own standings, Best
+  Lifter, team points, scoreboard and QT progress. Raw includes classic, wraps
+  and sleeves; single-ply, multi-ply and other gear count as equipped.
+  LiftingCast's meet list does not say which equipment a meet has, so the list
+  splits a meet into Raw and Equipped rows once it has been opened (remembered
+  on the device in `lib/data/meet_parts.dart`).
+- **Switching.** Inside a meet, chips under the header switch between its
+  separate meets (Day 1 · Raw, Day 1 · Equipped, Day 2). LiftWatch opens on
+  today's day and on whichever of raw and equipped is on a platform.
 
-A multi-day meet is "today" on every one of its days. Sessions and flights:
+**Lifters out stays true.** The lifting order is built from everyone on the
+platform that day (`MeetController.platformMeet`), raw and equipped alike,
+because they can share a flight. The Order tab shows this meet's lifters at
+their real places in that line, with "2 Equipped lifters in between" where
+the others lift, and the Live card says "Equipped meet" when the platform is
+lifting the other one.
 
-- The platform card and the Order headers show "Day 2 · Session 4 · Flight A"
-  (or "Session 3 · Flight B", or the schedule's own name, e.g. "Primetime").
-- A lifter whose next attempt is in a later session or on a later day shows
-  **SESSION 4 · Starts Sun 2:00 PM** (or "After session 3") instead of a
-  lifters-out count that would run across the break.
-- With nothing lifting, a multi-day meet opens on today's platforms.
+**Sessions, flights and platforms in every meet** (`MeetController.placeLabel`):
+the Live card, Order headers, Watch cards, the lifter sheet and the lifter
+picker show "Platform 1 · Session 2 · Flight B" (or the schedule's own session
+name, e.g. "Primetime"). The Order tab has its own platform switch. A lifter
+whose next attempt is in a later session shows **SESSION 4 · Starts Sun 2:00 PM**
+(or "After session 3") instead of a lifters-out count that would run across
+the break.
 
 ### Best Lifter formulas
 
@@ -179,6 +190,36 @@ head. PDFs are not read: copy the names and paste them.
 UI libraries used: `flutter_animate`, `mesh_gradient`, `google_nav_bar`,
 `toastification`, `flutter_slidable`, `confetti`, `skeletonizer`, `fl_chart`.
 
+## Every screen, both themes, seven languages
+
+The complete guide to the app (every screen, the engine, data sources, verification,
+storage, architecture, testing and release) is the LiftWatch guide doc:
+https://claude.ai/artifact/LBd7AX61QEmXR6hSSLukff. The store text is in
+[docs/store-listing.md](docs/store-listing.md).
+
+- **Any screen.** Three layouts chosen by the space available (`ShellLayout`): a bottom tab
+  bar on phones, a side rail on landscape phones and small tablets, and two panes (Live
+  beside any other tab) on iPads and unfolded foldables, split at the hinge when the device
+  reports one. Tested on 18 screens from the 320-point iPhone SE to the 13-inch iPad Pro,
+  including the iPhone Duo folded and open, Galaxy Z Fold and Pixel Fold, with text up to
+  130%.
+- **Light and dark.** System, Light or Dark in Settings; every colour is a pair in
+  `lib/ui/theme.dart`.
+- **Seven languages.** English, Spanish, French, German, Portuguese, Japanese and Arabic
+  (right to left), following the phone or chosen in Settings. Text is written in English and
+  looked up with `tr('…')` (`lib/l10n/l10n.dart`); translations live in `l10n/<lang>.json` and
+  are compiled by `python tool/l10n.py build`. `python tool/l10n.py check` lists anything
+  missing. Dates and decimal commas follow the language. The referee lights keep left, head,
+  right in every language.
+- **Airplane mode.** `NetworkStatus` watches the phone's network. Going offline shows a
+  banner and a notice and pauses the live feed; coming back resumes from the last update
+  seen, runs a full re-check, and summarises the missed results in one notice.
+- **Sign in with Apple or Google** (optional) keeps watch lists per account. Buttons appear
+  only when the build has the sign-in IDs; see [docs/sign-in-setup.md](docs/sign-in-setup.md).
+- **Feels like an app.** Native page transitions, adaptive switches, sliders and spinners,
+  haptic taps (can be turned off), the system share sheet, no scroll bars, and no button
+  without a specific job.
+
 ## Data sources
 
 | Source | How |
@@ -187,7 +228,7 @@ UI libraries used: `flutter_animate`, `mesh_gradient`, `google_nav_bar`,
 | LiftingCast live meet | Public read-only CouchDB `https://couchdb.liftingcast.com/{meetId}_readonly`: `_all_docs?include_docs=true`, then the `_changes?feed=longpoll` feed, a `_changes?since=` check every second and a full re-check every minute (lib/state/meet_feed.dart). Undocumented, so it is isolated in `lib/data/liftingcast_*.dart` |
 | OpenPowerlifting meets | `assets/opl_meets.tsv`: every meet since 2016 (40,986 at the 2026-11-14 export), built by `tool/build_meet_index.py` from the public-domain [bulk CSV](https://openpowerlifting.gitlab.io/opl-csv/bulk-csv.html). Topped up from `/mlist` (latest meets) every 6 hours. Meet pages `/m/{fed}/{id}/by-division` for results and attempts, found from `/mlist/{fed}/{year}` |
 | OpenPowerlifting lifters | Profile pages `/u/{username}` for scouting. The manual lookup tries the profile page first, then the site search (`/api/search/rankings`, `/api/rankings`, `/api/liftercsv`). No CORS, so the web build goes through the `/opl` proxy in `tool/serve_web.mjs` |
-| Roster links | Fetched directly on Android / iOS; the web build goes through `/fetch?url=` in `tool/serve_web.mjs` (answered only for requests from the same machine) |
+| Roster links | Fetched directly in the app on phones and tablets; the web build goes through `/fetch?url=` in `tool/serve_web.mjs` (answered only for requests from the same machine) |
 | USAPL qualifying totals | The Google Sheet embedded on usapowerlifting.com/national-qualifying-totals, as CSV. A snapshot is bundled (`assets/usapl_qt_snapshot.csv`) and **Refresh from USAPL** fetches the live sheet |
 | Powerlifting America | Rules from powerlifting-america.com event pages (2026-11-17) |
 | Teams | `assets/teams.json`, scanned from 40 recent LiftingCast meets |
@@ -199,8 +240,10 @@ The demo meet's lifters are fictional.
 
 ```bash
 flutter pub get
-flutter test
-flutter run            # Android / iOS
+flutter test           # 222 tests
+flutter analyze
+python tool/l10n.py check
+flutter run            # phone or tablet
 ```
 
 Web with the OpenPowerlifting proxy:
@@ -284,9 +327,10 @@ lib/data        LiftingCast client + mapper, meet directory (LiftingCast + OpenP
                 auto-refresh + archive), OpenPowerlifting meets and lifters, roster
                 scouting and import, qualifying totals, demo simulator
 assets/opl_meets.tsv   OpenPowerlifting meet index since 2016 (tool/build_meet_index.py)
-lib/state       MeetController, live feeds
-lib/lockscreen  widget snapshot + Android/iOS bridge
-lib/ui          screens
+lib/state       MeetController, live feeds, network status, settings, account
+lib/l10n        tr() lookup, languages, generated translations (l10n/*.json → tool/l10n.py)
+lib/lockscreen  widget snapshot + lock-screen bridge
+lib/ui          screens, theme (light and dark), layouts
 android/…/LiftWatchWidgetProvider.kt   Android widget
 ios/LiftWatchWidget/                   WidgetKit widget + Live Activity
 tool/serve_web.mjs, tool/video/        web server and demo-video scripts

@@ -1,6 +1,7 @@
 import '../models/meet_models.dart';
 import 'scoring.dart';
 
+import '../l10n/l10n.dart';
 /// One attempt waiting to be taken.
 class QueueEntry {
   const QueueEntry({
@@ -69,11 +70,11 @@ class LiftingOrder {
   }
 
   static String outLabel(int? out) => switch (out) {
-        null => 'DONE',
-        0 => 'LIFTING',
-        1 => 'ON DECK',
-        2 => 'IN THE HOLE',
-        _ => '$out OUT',
+        null => tr('DONE'),
+        0 => tr('LIFTING'),
+        1 => tr('ON DECK'),
+        2 => tr('IN THE HOLE'),
+        _ => tr('{0} OUT', [out]),
       };
 
   /// Rough wait time: about one minute per attempt on the platform.

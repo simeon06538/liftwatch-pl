@@ -4,46 +4,68 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/meet_models.dart';
 import 'liftingcast_client.dart';
+import 'meet_parts.dart';
 import 'opl_meets.dart';
 
+import '../l10n/l10n.dart';
 enum MeetBucket { today, past, upcoming }
 
 extension MeetBucketX on MeetBucket {
   String get label => switch (this) {
-        MeetBucket.today => 'Today',
-        MeetBucket.past => 'Past',
-        MeetBucket.upcoming => 'Upcoming',
+        MeetBucket.today => tr('Today'),
+        MeetBucket.past => tr('Past'),
+        MeetBucket.upcoming => tr('Upcoming'),
       };
 }
 
 /// One meet in the list: from LiftingCast, OpenPowerlifting, or both.
+///
+/// Each day of a multi-day meet is its own listing, and so are a meet's
+/// raw and equipped lifters once LiftWatch has seen that it has both.
 class MeetListing {
-  MeetListing({required this.id, required this.name, this.date, this.endDate, this.lc, this.opl, this.days = const []})
-      : search = '$name ${opl?.fed ?? ''} ${opl?.location ?? ''}'.toLowerCase();
+  MeetListing({
+    required this.id,
+    required this.name,
+    this.date,
+    this.lc,
+    this.opl,
+    this.part,
+    this.dayNumber,
+    this.dayTotal = 1,
+  }) : search = [
+          name,
+          opl?.fed ?? '',
+          opl?.location ?? '',
+          if (dayNumber != null) 'day $dayNumber',
+          part?.equipment ?? '',
+        ].join(' ').toLowerCase();
 
-  /// LiftingCast meet id, `days:{first day's id}` or `opl:{fed|date|name}`.
+  /// Unique in the list: the LiftingCast id or `opl:{fed|date|name}`, plus
+  /// `#{day}` / `~{Raw|Equipped}` for a part of it.
   final String id;
+
+  /// The event's name, without the day or equipment (see [dayNumber] and
+  /// [part]).
   final String name;
   final DateTime? date;
-
-  /// Last day, for a meet that runs over more than one day.
-  final DateTime? endDate;
   final LcMeetSummary? lc;
   final OplMeetRef? opl;
 
-  /// A meet LiftingCast splits into one meet per day ("… Day 1", "… Day 2"),
-  /// in day order. Empty for single meets.
-  final List<LcMeetSummary> days;
+  /// The day and/or raw or equipped lifters to open in the source meet;
+  /// null opens the whole source meet.
+  final MeetPart? part;
 
-  bool get multiDay => days.length > 1 || (endDate != null && date != null && endDate!.isAfter(date!));
+  /// Day of a multi-day event (1 = first), whether LiftingCast runs it as
+  /// one meet per day or as one meet over several days.
+  final int? dayNumber;
 
-  /// Number of days.
-  int get dayCount {
-    if (days.length > 1) return days.length;
-    if (endDate == null || date == null) return 1;
-    return endDate!.difference(date!).inDays + 1;
-  }
+  /// Days in the event.
+  final int dayTotal;
+
+  /// Where this listing's parts are remembered ([MeetPartsMemory]).
+  String get sourceKey => lc?.id ?? (opl != null ? 'opl:${opl!.key}' : id);
 
   /// Lower-case name, federation and location for searching.
   final String search;
@@ -54,7 +76,18 @@ class MeetListing {
 
   /// Attempts on OpenPowerlifting, so it can be replayed from there.
   bool get oplReplayable => opl?.hasAttempts ?? false;
-  bool get canReplay => lc != null || days.isNotEmpty || oplReplayable;
+  bool get canReplay => lc != null || oplReplayable;
+
+  MeetListing withPart(MeetPart p, {int? day}) => MeetListing(
+        id: '${lc?.id ?? id.split('#').first.split('~').first}${(day ?? dayNumber) != null ? '#${day ?? dayNumber}' : ''}${p.equipment != null ? '~${p.equipment}' : ''}',
+        name: name,
+        date: day != null && dayNumber == null && date != null ? date!.add(Duration(days: day - 1)) : date,
+        lc: lc,
+        opl: opl,
+        part: p.isAll ? null : p,
+        dayNumber: day ?? dayNumber,
+        dayTotal: dayTotal,
+      );
 }
 
 /// Quick filters for the meet list, matched against federation and name.
@@ -62,8 +95,8 @@ enum MeetFilter { all, collegiate, usapl, powerliftingAmerica, ipf, uspa, wrpf }
 
 extension MeetFilterX on MeetFilter {
   String get label => switch (this) {
-        MeetFilter.all => 'All',
-        MeetFilter.collegiate => 'Collegiate',
+        MeetFilter.all => tr('All'),
+        MeetFilter.collegiate => tr('Collegiate'),
         MeetFilter.usapl => 'USAPL',
         MeetFilter.powerliftingAmerica => 'Powerlifting America',
         MeetFilter.ipf => 'IPF',
@@ -107,7 +140,21 @@ class MeetDirectory extends ChangeNotifier {
     this.probeEndDate,
     this.probeBack = const Duration(days: 6),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+    MeetPartsMemory? parts,
+  })  : _clock = clock ?? DateTime.now,
+        partsMemory = parts ?? MeetPartsMemory.instance {
+    partsMemory.addListener(_partsChanged);
+    unawaited(partsMemory.load());
+  }
+
+  /// Days and raw / equipped splits of meets opened before.
+  final MeetPartsMemory partsMemory;
+
+  void _partsChanged() {
+    if (_disposed) return;
+    _changed();
+    _notify();
+  }
 
   final Future<List<LcMeetSummary>> Function() fetch;
   final Duration interval;
@@ -177,17 +224,15 @@ class MeetDirectory extends ChangeNotifier {
 
   int get newCount => _all.where(isNew).length;
 
-  /// A multi-day meet is "today" on every one of its days.
+  /// Each day of a multi-day meet is listed on its own date.
   MeetBucket bucketOf(MeetListing m) {
     final d = m.date;
     if (d == null) return MeetBucket.upcoming;
     final now = _clock();
     final today = DateTime(now.year, now.month, now.day);
-    final first = DateTime(d.year, d.month, d.day);
-    final e = m.endDate ?? d;
-    final last = DateTime(e.year, e.month, e.day);
-    if (last.isBefore(today)) return MeetBucket.past;
-    if (first.isAfter(today)) return MeetBucket.upcoming;
+    final day = DateTime(d.year, d.month, d.day);
+    if (day.isBefore(today)) return MeetBucket.past;
+    if (day.isAfter(today)) return MeetBucket.upcoming;
     return MeetBucket.today;
   }
 
@@ -372,7 +417,9 @@ class MeetDirectory extends ChangeNotifier {
       if (g.any((x) => x.$2.date!.difference(lc.date!).inDays.abs() > 14 || x.$2.date!.isBefore(lc.date!))) continue;
       g.add((1, lc));
     }
+    // Each day of an event is a meet of its own: "… Day 1", "… Day 2".
     final grouped = <String>{};
+    final base = <MeetListing>[];
     for (final g in groups.values) {
       if (g.length < 2) continue;
       g.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.date!.compareTo(b.$2.date!));
@@ -381,36 +428,68 @@ class MeetDirectory extends ChangeNotifier {
       final first = g.first.$2;
       final name = dayOf(first.name)?.$1 ?? first.name;
       final dates = [for (final x in g) x.$2.date!]..sort();
-      out.add(MeetListing(
-        id: 'days:${first.id}',
-        name: name,
-        date: dates.first,
-        endDate: dates.last,
-        days: [for (final x in g) x.$2],
-        opl: oplFor(name, dates.first),
-      ));
+      final ref = oplFor(name, dates.first);
+      for (final (n, lc) in g) {
+        base.add(MeetListing(id: lc.id, name: name, date: lc.date, lc: lc, opl: ref, dayNumber: n, dayTotal: g.length));
+      }
       grouped.addAll(g.map((x) => x.$2.id));
     }
 
+    // One LiftingCast meet over several days (its schedule says so): a
+    // listing per day, each opening that day only.
     for (final lc in _meets.values) {
       if (grouped.contains(lc.id)) continue;
       final end = _endDates[lc.id];
-      out.add(MeetListing(
-        id: lc.id,
-        name: lc.name,
-        date: lc.date,
-        endDate: end != null && lc.date != null && end.isAfter(lc.date!) ? end : null,
-        lc: lc,
-        opl: oplFor(lc.name, lc.date),
-      ));
+      final days = end != null && lc.date != null && end.isAfter(lc.date!) ? end.difference(lc.date!).inDays + 1 : 1;
+      final single = MeetListing(id: lc.id, name: lc.name, date: lc.date, lc: lc, opl: oplFor(lc.name, lc.date), dayTotal: days);
+      if (days == 1) {
+        base.add(single);
+      } else {
+        for (var n = 1; n <= days; n++) {
+          base.add(single.withPart(MeetPart(day: n), day: n));
+        }
+      }
     }
     for (final r in opl.values) {
       if (matched.contains(r.key)) continue;
-      out.add(MeetListing(id: 'opl:${r.key}', name: r.name, date: r.day, opl: r));
+      base.add(MeetListing(id: 'opl:${r.key}', name: r.name, date: r.day, opl: r));
+    }
+
+    // Meets seen to have more days, or raw and equipped lifters, than the
+    // list could tell: one listing per part.
+    for (final m in base) {
+      final known = partsMemory.partsOf(m.sourceKey);
+      final mine = [
+        for (final p in known)
+          if (m.part?.day == null || p.day == m.part!.day) p,
+      ];
+      if (mine.length < 2) {
+        out.add(m);
+        continue;
+      }
+      final days = {for (final p in known) p.day}.length;
+      for (final p in mine) {
+        out.add(MeetListing(
+          id: m.withPart(p, day: p.day).id,
+          name: m.name,
+          date: p.day != null && m.part == null && m.date != null ? m.date!.add(Duration(days: p.day! - 1)) : m.date,
+          lc: m.lc,
+          opl: m.opl,
+          part: p,
+          dayNumber: p.day ?? m.dayNumber,
+          dayTotal: p.day != null ? days : m.dayTotal,
+        ));
+      }
     }
     out.sort((a, b) {
       final byDate = (b.date ?? DateTime(9999)).compareTo(a.date ?? DateTime(9999));
-      return byDate != 0 ? byDate : a.name.compareTo(b.name);
+      if (byDate != 0) return byDate;
+      final byName = a.name.compareTo(b.name);
+      if (byName != 0) return byName;
+      final byDay = (a.dayNumber ?? 0).compareTo(b.dayNumber ?? 0);
+      if (byDay != 0) return byDay;
+      // Raw before equipped.
+      return (a.part?.equipment ?? '').compareTo(b.part?.equipment ?? '') * -1;
     });
     return out;
   }
@@ -585,6 +664,7 @@ class MeetDirectory extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    partsMemory.removeListener(_partsChanged);
     _timer?.cancel();
     _oplTimer?.cancel();
     super.dispose();

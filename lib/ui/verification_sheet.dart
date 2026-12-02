@@ -6,18 +6,21 @@ import '../data/opl_cross_check.dart';
 import '../engine/scoring_checks.dart';
 import '../models/meet_models.dart';
 import '../state/meet_controller.dart';
+import '../state/app_settings.dart';
 import 'app.dart';
 import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+import '../l10n/l10n.dart';
+
 String _ago(DateTime? t, {int nowWithin = 5}) {
-  if (t == null) return 'not yet';
+  if (t == null) return tr('not yet');
   final d = DateTime.now().difference(t);
-  if (d.inSeconds < nowWithin) return 'just now';
-  if (d.inMinutes < 1) return '${d.inSeconds} s ago';
-  if (d.inHours < 1) return '${d.inMinutes} min ago';
-  return '${d.inHours} h ago';
+  if (d.inSeconds < nowWithin) return tr('just now');
+  if (d.inMinutes < 1) return tr('{0} s ago', [d.inSeconds]);
+  if (d.inHours < 1) return tr('{0} min ago', [d.inMinutes]);
+  return tr('{0} h ago', [d.inHours]);
 }
 
 /// One line on the Live tab: is what is on screen checked, and does it add up.
@@ -54,15 +57,14 @@ class _VerificationStripState extends State<VerificationStrip> {
     final check = c.feedCheck;
     final warnings = c.issues.where((i) => i.level == IssueLevel.warning).length;
     // Checked every second; a few seconds without an answer is worth showing.
-    final stale = check != null &&
-        (check.lastCheck == null || DateTime.now().difference(check.lastCheck!) > check.quickEvery * 5);
+    final stale = check != null && (check.lastCheck == null || DateTime.now().difference(check.lastCheck!) > check.quickEvery * 5);
     final parts = [
       if (check != null)
         stale
-            ? 'LiftingCast not answering · last check ${_ago(check.lastCheck, nowWithin: 2)}'
-            : 'LiftingCast checked ${_ago(check.lastCheck, nowWithin: 2)}',
-      if (check != null && check.corrections > 0) '${check.corrections} missed update${check.corrections == 1 ? '' : 's'} fixed',
-      warnings == 0 ? 'results add up' : '$warnings to check',
+            ? tr('LiftingCast not answering · last check {0}', [_ago(check.lastCheck, nowWithin: 2)])
+            : tr('LiftingCast checked {0}', [_ago(check.lastCheck, nowWithin: 2)]),
+      if (check != null && check.corrections > 0) trn(check.corrections, '{0} missed update fixed', '{0} missed updates fixed'),
+      warnings == 0 ? tr('results add up') : tr('{0} to check', [warnings]),
     ];
     final ok = warnings == 0 && !stale;
     return Padding(
@@ -77,12 +79,14 @@ class _VerificationStripState extends State<VerificationStrip> {
               Icon(ok ? Icons.verified_rounded : Icons.report_problem_rounded, size: 16, color: ok ? LW.good : LW.yellow),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(parts.join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: ok ? LW.text2 : LW.yellow, fontSize: 12)),
+                child: Text(
+                  parts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ok ? LW.text2 : LW.yellow, fontSize: 12),
+                ),
               ),
-              const Icon(Icons.chevron_right_rounded, size: 18, color: LW.text3),
+              Icon(Icons.chevron_right_rounded, size: 18, color: LW.text3),
             ],
           ),
         ),
@@ -92,6 +96,7 @@ class _VerificationStripState extends State<VerificationStrip> {
 }
 
 void showVerificationSheet(BuildContext context) {
+  Haptic.tap();
   final c = MeetScope.read(context);
   showModalBottomSheet<void>(
     context: context,
@@ -130,30 +135,33 @@ class _VerificationSheetState extends State<VerificationSheet> {
         controller: scroll,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         children: [
-          const Text('Verification', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-          Text(meet.name, style: const TextStyle(color: LW.text2)),
+          Text(tr('Verification'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+          Text(meet.name, style: TextStyle(color: LW.text2)),
           if (check != null) ...[
-            const SectionTitle('Live feed'),
+            SectionTitle(tr('Live feed')),
             Glass(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                      'Checked ${_ago(check.lastCheck, nowWithin: 2)} · last change ${_ago(check.lastChange)} · '
-                      'full check ${_ago(check.lastFullCheck)}',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                    tr('Checked {0} · last change {1} · full check {2}', [
+                      _ago(check.lastCheck, nowWithin: 2),
+                      _ago(check.lastChange),
+                      _ago(check.lastFullCheck),
+                    ]),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 4),
                   Text(
-                    'Every second LiftWatch asks LiftingCast for anything newer than what is on screen, so a stalled '
-                    'live connection costs at most a second. Every minute it also downloads the whole meet again and '
-                    'compares it with the updates it received. ${check.corrections == 0 ? 'Nothing has been missed so far.' : '${check.corrections} update${check.corrections == 1 ? ' was' : 's were'} missed and ${check.corrections == 1 ? 'has' : 'have'} been applied.'}',
-                    style: const TextStyle(color: LW.text2, fontSize: 12.5),
+                    '${tr('Every second LiftWatch asks LiftingCast for anything newer than what is on screen, so a stalled live connection costs at most a second. Every minute it also downloads the whole meet again and compares it with the updates it received.')} '
+                    '${check.corrections == 0 ? tr('Nothing has been missed so far.') : trn(check.corrections, '{0} update was missed and has been applied.', '{0} updates were missed and have been applied.')}',
+                    style: TextStyle(color: LW.text2, fontSize: 12.5),
                   ),
                   if (check.checkError != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
-                      child: Text('Last check failed: ${check.checkError}', style: const TextStyle(color: LW.red, fontSize: 12.5)),
+                      child: Text(tr('Last check failed: {0}', [check.checkError]), style: TextStyle(color: LW.red, fontSize: 12.5)),
                     ),
                   Align(
                     alignment: Alignment.centerRight,
@@ -166,35 +174,36 @@ class _VerificationSheetState extends State<VerificationSheet> {
                               if (mounted) setState(() => _checking = false);
                             },
                       icon: const Icon(Icons.sync_rounded, size: 18),
-                      label: Text(_checking ? 'Checking…' : 'Check now'),
+                      label: Text(_checking ? tr('Checking…') : tr('Check now')),
                     ),
                   ),
                 ],
               ),
             ),
           ],
-          const SectionTitle('Scoring checks'),
+          SectionTitle(tr('Scoring checks')),
           if (issues.isEmpty)
             Glass(
               padding: const EdgeInsets.all(14),
               child: Text(
-                'No problems in $results results: every saved result agrees with its lights, no attempt goes down, '
-                'every weight is loadable${meet.isKg ? ' and every bodyweight fits its class' : ''}.',
-                style: const TextStyle(color: LW.text2, fontSize: 12.5),
+                '${tr('No problems in {0} results: every saved result agrees with its lights, no attempt goes down, every weight is loadable', [results])}'
+                '${meet.isKg ? ' ${tr('and every bodyweight fits its class')}' : ''}.',
+                style: TextStyle(color: LW.text2, fontSize: 12.5),
               ),
             )
           else
             for (final i in issues) _IssueRow(issue: i, controller: c),
           if (c.canCrossCheck) ...[
-            const SectionTitle('OpenPowerlifting'),
+            SectionTitle(tr('OpenPowerlifting')),
             Glass(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'An independent record: results are entered on openpowerlifting.org from the official results, '
-                    'usually a few weeks after a meet. Compares every lifter\'s best lifts and total.',
+                  Text(
+                    tr(
+                      'An independent record: results are entered on openpowerlifting.org from the official results, usually a few weeks after a meet. Compares every lifter\'s best lifts and total.',
+                    ),
                     style: TextStyle(color: LW.text2, fontSize: 12.5),
                   ),
                   const SizedBox(height: 8),
@@ -202,7 +211,7 @@ class _VerificationSheetState extends State<VerificationSheet> {
                     FilledButton.tonalIcon(
                       onPressed: () => setState(() => _cross = c.crossCheckOpl()),
                       icon: const Icon(Icons.fact_check_rounded, size: 18),
-                      label: const Text('Compare with OpenPowerlifting'),
+                      label: Text(tr('Compare with OpenPowerlifting')),
                     )
                   else
                     FutureBuilder<CrossCheckResult>(
@@ -213,8 +222,8 @@ class _VerificationSheetState extends State<VerificationSheet> {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('${snap.error}', style: const TextStyle(color: LW.yellow, fontSize: 12.5)),
-                              TextButton(onPressed: () => setState(() => _cross = c.crossCheckOpl()), child: const Text('Try again')),
+                              Text('${snap.error}', style: TextStyle(color: LW.yellow, fontSize: 12.5)),
+                              TextButton(onPressed: () => setState(() => _cross = c.crossCheckOpl()), child: Text(tr('Try again'))),
                             ],
                           );
                         }
@@ -256,7 +265,7 @@ class _IssueRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(l?.name ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text(issue.text, style: const TextStyle(color: LW.text2, fontSize: 12.5)),
+                    Text(issue.text, style: TextStyle(color: LW.text2, fontSize: 12.5)),
                   ],
                 ),
               ),
@@ -276,45 +285,48 @@ class _CrossCheckView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = result;
-    String w(double? v) => v == null ? '—' : '${fmtNum(v)} kg';
+    String w(double? v) => v == null ? '—' : tr('{0} kg', [fmtNum(v)]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Icon(r.allMatch ? Icons.verified_rounded : Icons.report_problem_rounded,
-                color: r.allMatch ? LW.good : LW.yellow, size: 18),
+            Icon(r.allMatch ? Icons.verified_rounded : Icons.report_problem_rounded, color: r.allMatch ? LW.good : LW.yellow, size: 18),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Matches for ${r.matching} of ${r.compared} lifters',
+                tr('Matches for {0} of {1} lifters', [r.matching, r.compared]),
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
           ],
         ),
-        Text('${r.page.name} · ${r.page.date}', style: const TextStyle(color: LW.text3, fontSize: 12)),
+        Text('${r.page.name} · ${r.page.date}', style: TextStyle(color: LW.text3, fontSize: 12)),
         for (final d in r.differences)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('${d.lifter} · ${d.what}: here ${w(d.ours)}, OpenPowerlifting ${w(d.theirs)}',
-                style: const TextStyle(color: LW.yellow, fontSize: 12.5)),
+            child: Text(
+              tr('{0} · {1}: here {2}, OpenPowerlifting {3}', [d.lifter, d.what, w(d.ours), w(d.theirs)]),
+              style: TextStyle(color: LW.yellow, fontSize: 12.5),
+            ),
           ),
         for (final (here, there) in r.renamed)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('$here is listed as $there on OpenPowerlifting (same lifts)',
-                style: const TextStyle(color: LW.text2, fontSize: 12.5)),
+            child: Text(
+              tr('{0} is listed as {1} on OpenPowerlifting (same lifts)', [here, there]),
+              style: TextStyle(color: LW.text2, fontSize: 12.5),
+            ),
           ),
         if (r.onlyHere.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('Not on OpenPowerlifting: ${r.onlyHere.join(', ')}', style: const TextStyle(color: LW.text2, fontSize: 12.5)),
+            child: Text(tr('Not on OpenPowerlifting: {0}', [r.onlyHere.join(', ')]), style: TextStyle(color: LW.text2, fontSize: 12.5)),
           ),
         if (r.onlyOnOpl.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('Only on OpenPowerlifting: ${r.onlyOnOpl.join(', ')}', style: const TextStyle(color: LW.text2, fontSize: 12.5)),
+            child: Text(tr('Only on OpenPowerlifting: {0}', [r.onlyOnOpl.join(', ')]), style: TextStyle(color: LW.text2, fontSize: 12.5)),
           ),
       ],
     );

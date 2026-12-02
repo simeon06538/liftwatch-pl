@@ -1,11 +1,11 @@
 {
-    "name": "liftwatch",
-    "short_name": "liftwatch",
+    "name": "LiftWatch",
+    "short_name": "LiftWatch",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Live powerlifting meet tracker",
+    "description": "Live powerlifting meets: every attempt, light and card, and how many lifters out your lifter is.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

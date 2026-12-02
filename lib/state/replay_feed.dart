@@ -7,6 +7,7 @@ import '../engine/scoring.dart';
 import '../models/meet_models.dart';
 import 'meet_feed.dart';
 
+import '../l10n/l10n.dart';
 /// Replays a finished meet attempt by attempt: a LiftingCast meet, or any
 /// meet with a [loader] (OpenPowerlifting meets).
 ///
@@ -88,8 +89,8 @@ class ReplayFeed implements MeetFeed, SpeedControl {
     if (!lifted) {
       _status = 'Nothing to replay';
       throw LiftingCastException(loader != null
-          ? '"${full.name}" has no attempts recorded, so there is nothing to replay. Its results are still listed.'
-          : '"${full.name}" has no lifted attempts on LiftingCast yet, so there is nothing to replay. Open it to follow it live.');
+          ? tr('"{0}" has no attempts recorded, so there is nothing to replay. Its results are still listed.', [full.name])
+          : tr('"{0}" has no lifted attempts on LiftingCast yet, so there is nothing to replay. Open it to follow it live.', [full.name]));
     }
     load(full);
     var delay = 500;

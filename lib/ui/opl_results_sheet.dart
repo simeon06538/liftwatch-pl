@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../data/meet_directory.dart';
 import '../data/opl_meets.dart';
 import '../models/meet_models.dart';
+import '../state/app_settings.dart';
 import 'app.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+import '../l10n/l10n.dart';
+import 'format.dart';
+
 /// Final standings of a past meet from OpenPowerlifting, by division, with
 /// a replay button when the meet's attempts are recorded.
 void showOplResults(BuildContext context, OplMeetRef ref, {MeetDirectory? directory, OplMeetsClient? client}) {
+  Haptic.tap();
   final c = MeetScope.read(context);
   showModalBottomSheet<void>(
     context: context,
@@ -71,9 +76,13 @@ class _OplResultsSheetState extends State<OplResultsSheet> {
             children: [
               Text(page?.name ?? ref.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
               Text(
-                [ref.date, ref.fed, if (ref.location.isNotEmpty) ref.location, if (ref.lifters > 0) '${ref.lifters} lifters']
-                    .join(' · '),
-                style: const TextStyle(color: LW.text2),
+                [
+                  ref.date,
+                  ref.fed,
+                  if (ref.location.isNotEmpty) ref.location,
+                  if (ref.lifters > 0) tr('{0} lifters', [ref.lifters]),
+                ].join(' · '),
+                style: TextStyle(color: LW.text2),
               ),
               const SizedBox(height: 10),
               if (snap.hasError)
@@ -81,21 +90,24 @@ class _OplResultsSheetState extends State<OplResultsSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${snap.error}', style: const TextStyle(color: LW.red)),
-                      TextButton(onPressed: () => setState(() => _page = _load()), child: const Text('Retry')),
+                      Text('${snap.error}', style: TextStyle(color: LW.red)),
+                      TextButton(onPressed: () => setState(() => _page = _load()), child: Text(tr('Retry'))),
                     ],
                   ),
                 )
               else if (page == null)
-                const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
+                const Padding(
+                  padding: EdgeInsets.all(30),
+                  child: Center(child: CircularProgressIndicator.adaptive()),
+                )
               else ...[
                 _Actions(meet: ref, page: page),
                 const SizedBox(height: 8),
                 TextField(
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     isDense: true,
                     prefixIcon: Icon(Icons.search_rounded),
-                    hintText: 'Find a lifter',
+                    hintText: tr('Find a lifter'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
@@ -108,10 +120,10 @@ class _OplResultsSheetState extends State<OplResultsSheet> {
                   ],
                 const SizedBox(height: 10),
                 Text(
-                  'Results from OpenPowerlifting (openpowerlifting.org), public domain. '
-                  '${page.hasAttempts ? '' : 'This meet has results only, no attempts. '}'
-                  'Page: ${ref.path == null ? page.path : ref.path!}',
-                  style: const TextStyle(color: LW.text3, fontSize: 11),
+                  '${tr('Results from OpenPowerlifting (openpowerlifting.org), public domain.')} '
+                  '${page.hasAttempts ? '' : '${tr('This meet has results only, no attempts.')} '}'
+                  '${tr('Page: {0}', [ref.path == null ? page.path : ref.path!])}',
+                  style: TextStyle(color: LW.text3, fontSize: 11),
                 ),
               ],
             ],
@@ -144,18 +156,18 @@ class _Actions extends StatelessWidget {
           FilledButton.icon(
             onPressed: () => replay(null),
             icon: const Icon(Icons.replay_rounded),
-            label: const Text('Replay attempt by attempt'),
+            label: Text(tr('Replay attempt by attempt')),
           ),
           if (page.entries.any((e) => e.attempts[Lift.deadlift]?.any((w) => w != null) ?? false))
-            OutlinedButton(onPressed: () => replay(Lift.deadlift), child: const Text('From deadlift')),
+            OutlinedButton(onPressed: () => replay(Lift.deadlift), child: Text(tr('From deadlift'))),
         ],
         TextButton.icon(
           onPressed: () {
-            Clipboard.setData(ClipboardData(text: url));
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Copied $url')));
+            Haptic.tap();
+            SharePlus.instance.share(ShareParams(text: '${page.name} · ${page.date} · $url', subject: page.name));
           },
-          icon: const Icon(Icons.link_rounded, size: 18),
-          label: const Text('Copy page link'),
+          icon: Icon(Icons.adaptive.share_rounded, size: 18),
+          label: Text(tr('Share results')),
         ),
       ],
     );
@@ -182,22 +194,30 @@ class _EntryRow extends StatelessWidget {
           children: [
             SizedBox(
               width: 30,
-              child: Text(e.place, style: const TextStyle(fontWeight: FontWeight.w900, color: LW.text2)),
+              child: Text(
+                e.place,
+                style: TextStyle(fontWeight: FontWeight.w900, color: LW.text2),
+              ),
             ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(
+                    e.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                   Text(
                     [
-                      if (e.weightClass.isNotEmpty) '${e.weightClass} kg',
-                      if (e.bodyweight != null) 'bw ${_w(e.bodyweight)}',
+                      if (e.weightClass.isNotEmpty) tr('{0} kg', [e.weightClass]),
+                      if (e.bodyweight != null) tr('bw {0}', [_w(e.bodyweight)]),
                       for (final l in lifts) '${l.short} ${_w(e.best[l])}',
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: LW.text3, fontSize: 12),
+                    style: TextStyle(color: LW.text3, fontSize: 12),
                   ),
                 ],
               ),
@@ -205,9 +225,8 @@ class _EntryRow extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(e.total == null ? '—' : '${_w(e.total)} kg', style: const TextStyle(fontWeight: FontWeight.w900)),
-                if (e.points != null)
-                  Text('${e.points!.toStringAsFixed(1)} $pointsLabel', style: const TextStyle(color: LW.text3, fontSize: 11)),
+                Text(e.total == null ? '—' : tr('{0} kg', [_w(e.total)]), style: const TextStyle(fontWeight: FontWeight.w900)),
+                if (e.points != null) Text('${fmtDec(e.points!, 1)} $pointsLabel', style: TextStyle(color: LW.text3, fontSize: 11)),
               ],
             ),
           ],

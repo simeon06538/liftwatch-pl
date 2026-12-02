@@ -18,18 +18,28 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Live powerlifting meet tracker">
+  <meta name="description" content="Live powerlifting meets: every attempt, light and card, and how many lifters out your lifter is.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="liftwatch">
+  <meta name="apple-mobile-web-app-title" content="LiftWatch">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>liftwatch</title>
+  <title>LiftWatch</title>
+  <meta name="theme-color" content="#07080D">
+  <!-- App, not page: no rubber-band page scroll, no tap flash, no text
+       selection outside fields, full screen under the notch. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <style>
+    html, body { margin: 0; height: 100%; overscroll-behavior: none; background: #07080D;
+      -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none; }
+    @media (prefers-color-scheme: light) { html, body { background: #F2F3F8; } }
+  </style>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>

@@ -4,12 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liftwatch/data/liftingcast_client.dart';
 import 'package:liftwatch/data/liftingcast_mapper.dart';
 import 'package:liftwatch/data/meet_directory.dart';
+import 'package:liftwatch/data/meet_parts.dart';
 import 'package:liftwatch/data/meet_schedule.dart';
 import 'package:liftwatch/data/roster_scout.dart';
 import 'package:liftwatch/models/meet_models.dart';
 import 'package:liftwatch/state/meet_controller.dart';
 import 'package:liftwatch/state/meet_feed.dart';
-import 'package:liftwatch/state/multi_day_feed.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // The schedule part of the 2026 Powerlifting America Atlanta Open entry page.
@@ -92,6 +92,8 @@ Lifter _l(String id, String platform, int session, {String flight = 'A', int day
     );
 
 void main() {
+  // Switching parts gives a haptic tap.
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('schedules', () {
     test('reads days and session start times from an entry page', () {
       final s = MeetSchedule.parse(atlanta, DateTime(2026, 11, 21));
@@ -138,27 +140,31 @@ void main() {
       expect(MeetDirectory.dayOf('2026 USAPL MD Naval Academy Veterans Day Classic'), isNull);
     });
 
-    test('a meet named like the event joins its "Day 2" as day 1', () async {
+    test('each day of an event is its own meet; the one without a number is day 1', () async {
       SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
       final dir = MeetDirectory(
         fetch: () async => [
           LcMeetSummary(id: 'mtx', name: '2026 Texas Collegiate State Championships', date: DateTime(2026, 11, 22)),
           LcMeetSummary(id: 'mtx2', name: 'Texas Collegiate State Championships -  Day 2', date: DateTime(2026, 11, 22)),
           LcMeetSummary(id: 'mpre', name: '2026 USAPL Texas Collegiate State Championships - ROSTER PREVIEW', date: DateTime(2026, 11, 21)),
         ],
-        prefs: await SharedPreferences.getInstance(),
+        prefs: prefs,
+        parts: MeetPartsMemory(prefs: prefs),
         clock: () => DateTime(2026, 11, 22, 9),
       );
       await dir.refresh();
-      final tx = dir.list().firstWhere((m) => m.days.isNotEmpty);
-      expect(tx.name, '2026 Texas Collegiate State Championships');
-      expect(tx.days.map((d) => d.id), ['mtx', 'mtx2']);
+      final days = dir.list().where((m) => m.dayNumber != null).toList();
+      expect(days.map((m) => '${m.id}:${m.dayNumber}/${m.dayTotal}'), ['mtx:1/2', 'mtx2:2/2']);
+      expect(days.map((m) => m.name).toSet(), {'2026 Texas Collegiate State Championships'});
+      expect(days.map((m) => m.lc!.id), ['mtx', 'mtx2']); // each opens its own LiftingCast meet
       expect(dir.list().where((m) => m.id == 'mpre'), hasLength(1)); // a different meet
       dir.dispose();
     });
 
-    test('groups day meets, and multi-day meets are "today" on every day', () async {
+    test('days are listed one by one, each on its own date', () async {
       SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
       final now = DateTime(2026, 11, 22, 10);
       final probed = <String>[];
       final dir = MeetDirectory(
@@ -170,7 +176,8 @@ void main() {
           LcMeetSummary(id: 'mone', name: 'One Day Classic', date: DateTime(2026, 11, 21)),
           LcMeetSummary(id: 'mold', name: 'Old Day 1', date: DateTime(2026, 10, 1)),
         ],
-        prefs: await SharedPreferences.getInstance(),
+        prefs: prefs,
+        parts: MeetPartsMemory(prefs: prefs),
         clock: () => now,
         probeEndDate: (id, start) async {
           probed.add(id);
@@ -180,14 +187,16 @@ void main() {
       await dir.refresh();
       await Future<void>.delayed(const Duration(milliseconds: 20)); // probes
       final today = dir.list(bucket: MeetBucket.today);
-      expect(today.map((m) => m.name), unorderedEquals(['IPL World Championship', 'Atlanta Open 2026']));
-      final ipl = today.firstWhere((m) => m.name == 'IPL World Championship');
-      expect(ipl.days.map((d) => d.id), ['mipl1', 'mipl2', 'mipl3']);
-      expect(ipl.dayCount, 3);
-      expect(ipl.date, DateTime(2026, 11, 20));
-      expect(ipl.endDate, DateTime(2026, 11, 22));
-      expect(today.firstWhere((m) => m.name.startsWith('Atlanta')).dayCount, 2);
-      expect(dir.list(bucket: MeetBucket.past).map((m) => m.name), ['One Day Classic', 'Old Day 1']);
+      expect(today.map((m) => m.id), unorderedEquals(['mipl3', 'matl#2']));
+      // Atlanta is one LiftingCast meet over two days: day 2 opens that day.
+      final atl2 = today.firstWhere((m) => m.id == 'matl#2');
+      expect(atl2.lc!.id, 'matl');
+      expect(atl2.part, const MeetPart(day: 2));
+      expect(atl2.date, DateTime(2026, 11, 22));
+      expect('${atl2.dayNumber}/${atl2.dayTotal}', '2/2');
+      final past = dir.list(bucket: MeetBucket.past).map((m) => m.id).toList();
+      expect(past, containsAll(['mipl1', 'mipl2', 'matl#1', 'mone', 'mold']));
+      expect(dir.list().firstWhere((m) => m.id == 'matl#1').part, const MeetPart(day: 1));
       // Only recent single meets are looked up, once each.
       expect(probed, unorderedEquals(['matl', 'mone']));
       await dir.refresh();
@@ -195,50 +204,160 @@ void main() {
       expect(probed.length, 2);
       dir.dispose();
     });
+
+    test('a meet seen with raw and equipped lifters is listed as two meets, raw first', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final memory = MeetPartsMemory(prefs: prefs);
+      final dir = MeetDirectory(
+        fetch: () async => [
+          LcMeetSummary(id: 'mone', name: 'One Day Classic', date: DateTime(2026, 11, 21)),
+          LcMeetSummary(id: 'matl', name: 'Atlanta Open 2026', date: DateTime(2026, 11, 21)),
+        ],
+        prefs: prefs,
+        parts: memory,
+        clock: () => DateTime(2026, 11, 25),
+      );
+      await dir.refresh();
+      expect(dir.list().map((m) => m.id), unorderedEquals(['mone', 'matl']));
+
+      // Learned when the meets were opened.
+      memory.remember('mone', const [MeetPart(equipment: 'Raw'), MeetPart(equipment: 'Equipped')]);
+      memory.remember('matl', const [
+        MeetPart(day: 1, equipment: 'Raw'),
+        MeetPart(day: 1, equipment: 'Equipped'),
+        MeetPart(day: 2),
+      ]);
+      final ids = dir.list().map((m) => m.id).toList();
+      expect(ids, containsAllInOrder(['mone~Raw', 'mone~Equipped']));
+      expect(ids, containsAll(['matl#1~Raw', 'matl#1~Equipped', 'matl#2']));
+      expect(ids, isNot(contains('mone')));
+      final eq = dir.list().firstWhere((m) => m.id == 'matl#1~Equipped');
+      expect(eq.part, const MeetPart(day: 1, equipment: 'Equipped'));
+      expect(eq.date, DateTime(2026, 11, 21));
+      expect(dir.list().firstWhere((m) => m.id == 'matl#2').date, DateTime(2026, 11, 22));
+      expect(dir.list(query: 'equipped').map((m) => m.id), unorderedEquals(['mone~Equipped', 'matl#1~Equipped']));
+
+      // Remembered on the device.
+      final again = MeetPartsMemory(prefs: prefs);
+      await again.load();
+      expect(again.partsOf('mone'), hasLength(2));
+      dir.dispose();
+    });
   });
 
-  group('following every day as one meet', () {
-    test('merges the days, tags each lifter with their day and follows today first', () async {
-      MeetState day(String id, List<Lifter> ls) => MeetState(
-            id: id,
-            name: 'Collegiate Nationals $id',
-            source: MeetSource.liftingCast,
-            lifters: {for (final l in ls) l.id: l},
-            platforms: [PlatformState(id: 'p-$id', name: 'Platform 1')],
-            sessions: {SessionInfo.key(1, 1): const SessionInfo(day: 1, number: 1, label: 'Morning')},
-          );
-      final primaries = <int, bool>{};
-      final feed = MultiDayFeed(
-        id: 'days:d1',
-        name: 'Collegiate Nationals',
-        clock: () => DateTime(2026, 4, 10, 12),
-        days: [
-          DaySource(meetId: 'd1', number: 1, date: DateTime(2026, 4, 9)),
-          DaySource(meetId: 'd2', number: 2, date: DateTime(2026, 4, 10)),
-          DaySource(meetId: 'd3', number: 3, date: DateTime(2026, 4, 11)),
-        ],
-        feedFor: (d, {required primary}) {
-          primaries[d.number] = primary;
-          return _Feed(day(d.meetId, [_l('a${d.number}', 'p-${d.meetId}', 1)]));
-        },
+  group('separate meets in one source', () {
+    late SharedPreferences prefs;
+    late MeetController c;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      c = MeetController(prefs, RosterScout(prefs: prefs, lookup: (_) async => const []))
+        ..partsMemory = MeetPartsMemory(prefs: prefs);
+    });
+    tearDown(() => c.dispose());
+
+    Lifter kit(String id, String equipment, double opener, {int day = 1, String flight = 'A'}) => Lifter(
+          id: id,
+          name: 'Lifter $id',
+          gender: 'M',
+          equipment: equipment,
+          platformId: 'p1',
+          flight: flight,
+          day: day,
+          lot: id.codeUnits.last,
+          attempts: {
+            Lift.squat: [Attempt(lift: Lift.squat, number: 1, weight: opener)],
+          },
+        );
+
+    MeetState state(List<Lifter> ls, {List<MeetDay> days = const [], AttemptRef? current}) => MeetState(
+          id: 'mix',
+          name: 'Mixed Open',
+          source: MeetSource.liftingCast,
+          lifters: {for (final l in ls) l.id: l},
+          platforms: [PlatformState(id: 'p1', name: '1', current: current)],
+          days: days,
+        );
+
+    test('raw and equipped lifters are two meets; lifters out still counts everyone on the platform', () async {
+      await c.openFeed(
+        _Feed(state([kit('r1', 'Raw', 200), kit('e1', 'Single-ply', 210), kit('r2', 'Raw', 220), kit('w1', 'Raw w/ Wraps', 230)])),
+        'mix',
       );
-      await feed.start();
-      expect(primaries, {1: false, 2: true, 3: false}); // today is day 2
-      final m = feed.current!;
-      expect(m.name, 'Collegiate Nationals');
-      expect(m.multiDay, isTrue);
-      expect(m.lifters.values.map((l) => '${l.id}:${l.day}'), ['a1:1', 'a2:2', 'a3:3']);
-      expect(m.platforms.map((p) => p.name), ['Day 1 · Platform 1', 'Day 2 · Platform 1', 'Day 3 · Platform 1']);
-      expect(m.sessionLabel(m.lifter('a3')!), 'Day 3 · Morning');
-      feed.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(c.parts, const [MeetPart(equipment: 'Raw'), MeetPart(equipment: 'Equipped')]);
+      expect(c.part, const MeetPart(equipment: 'Raw'));
+      expect(c.meet!.lifters.keys, unorderedEquals(['r1', 'r2', 'w1'])); // wraps lift raw
+      // r1 lifts, then the equipped e1, then r2: r2 is two out.
+      expect(c.liftersOut(c.meet!.lifter('r2')!), 2);
+      expect(c.order.queue.map((e) => e.lifter.id).take(3), ['r1', 'e1', 'r2']);
+      expect(c.inPart(c.platformMeet!.lifter('e1')!), isFalse);
+      expect(c.placeLabel(c.meet!.lifter('r2')!), 'Platform 1 · Session 1 · Flight A');
+
+      c.selectPart(const MeetPart(equipment: 'Equipped'));
+      expect(c.meet!.lifters.keys, ['e1']);
+      expect(c.liftersOut(c.meet!.lifter('e1')!), 1);
+      expect(c.partsMemory.partsOf('mix'), hasLength(2));
+      expect(prefs.getString('part.mix'), '|Equipped');
+    });
+
+    test('opens on whichever of raw and equipped is on the platform', () async {
+      await c.openFeed(
+        _Feed(state(
+          [kit('r1', 'Raw', 200), kit('e1', 'Multi-ply', 210)],
+          current: const AttemptRef('e1', Lift.squat, 1),
+        )),
+        'mix',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(c.part, const MeetPart(equipment: 'Equipped'));
+    });
+
+    test('each day is its own meet, split again where a day has raw and equipped lifters', () async {
+      final today = DateTime.now();
+      final tomorrow = today.add(const Duration(days: 1));
+      await c.openFeed(
+        _Feed(state(
+          [kit('a', 'Raw', 200), kit('b', 'Equipped', 210), kit('c', 'Raw', 220, day: 2)],
+          days: [MeetDay(number: 1, date: today), MeetDay(number: 2, date: tomorrow)],
+        )),
+        'mix',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(c.parts, const [
+        MeetPart(day: 1, equipment: 'Raw'),
+        MeetPart(day: 1, equipment: 'Equipped'),
+        MeetPart(day: 2),
+      ]);
+      expect(c.parts.map((p) => p.label), ['Day 1 · Raw', 'Day 1 · Equipped', 'Day 2']);
+      expect(c.part.day, 1); // today
+      expect(c.meet!.lifters.keys, ['a']);
+      expect(c.meet!.multiDay, isFalse);
+
+      c.selectPart(const MeetPart(day: 2));
+      expect(c.meet!.lifters.keys, ['c']);
+      expect(c.platformMeet!.lifters.keys, ['c']); // day 2's platform has only day 2's lifters
+    });
+
+    test('a part picked in the list opens that part', () async {
+      await c.openFeed(
+        _Feed(state([kit('a', 'Raw', 200), kit('c', 'Raw', 220, day: 2)], days: const [MeetDay(number: 1), MeetDay(number: 2)])),
+        'mix',
+        part: const MeetPart(day: 2),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(c.part, const MeetPart(day: 2));
+      expect(c.meet!.lifters.keys, ['c']);
     });
   });
 
   group('sessions and flights', () {
-    test('a lifter in a later session or on a later day shows the session, not lifters out', () async {
+    test('a lifter in a later session shows the session, not lifters out; another day is its own meet', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
-      final c = MeetController(prefs, RosterScout(prefs: prefs, lookup: (_) async => const []));
+      final c = MeetController(prefs, RosterScout(prefs: prefs, lookup: (_) async => const []))
+        ..partsMemory = MeetPartsMemory(prefs: prefs);
       final tomorrow = DateTime.now().add(const Duration(days: 1));
       final feed = _Feed(MeetState(
         id: 'sess',
@@ -259,17 +378,24 @@ void main() {
       ));
       await c.openFeed(feed, 'sess');
       await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(c.parts, const [MeetPart(day: 1), MeetPart(day: 2)]);
       final m = c.meet!;
+      expect(m.lifter('d'), isNull); // day 2 is its own meet
       expect(c.laterSession(m.lifter('a')!), isNull); // lifting now
       expect(c.laterSession(m.lifter('b')!), isNull); // same session, next flight
       final primetime = c.laterSession(m.lifter('c')!)!;
-      expect(primetime.label, 'Day 1 · Primetime');
-      expect(primetime.detail, 'Starts Sat 4:00 PM');
-      final tomorrowLifter = c.laterSession(m.lifter('d')!)!;
-      expect(tomorrowLifter.label, 'Day 2 · Session 1');
-      expect(tomorrowLifter.detail, startsWith(const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][tomorrow.weekday - 1]));
-      expect(c.sessionAndFlight(m.lifter('b')!), 'Day 1 · Session 1 · Flight B');
+      expect(primetime.label, 'Primetime');
+      // intl puts a narrow no-break space before AM/PM.
+      expect(primetime.detail.replaceAll(' ', ' '), 'Starts Sat 4:00 PM');
+      expect(c.sessionAndFlight(m.lifter('b')!), 'Session 1 · Flight B');
+      expect(c.placeLabel(m.lifter('b')!), 'Platform 1 · Session 1 · Flight B');
       expect(c.hasSessions('p1'), isTrue);
+
+      c.selectPart(const MeetPart(day: 2));
+      final d = c.meet!.lifter('d')!;
+      final later = c.laterSession(d)!;
+      expect(later.label, 'Session 1');
+      expect(later.detail, startsWith(const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][tomorrow.weekday - 1]));
       c.dispose();
     });
   });

@@ -1,4 +1,5 @@
-// Core domain model for a powerlifting meet.
+
+import '../l10n/l10n.dart';// Core domain model for a powerlifting meet.
 //
 // Both data sources (the offline simulator and LiftingCast) map into these
 // immutable classes, so every screen and the lock-screen widget share one
@@ -8,9 +9,9 @@ enum Lift { squat, bench, deadlift }
 
 extension LiftX on Lift {
   String get label => switch (this) {
-        Lift.squat => 'Squat',
-        Lift.bench => 'Bench',
-        Lift.deadlift => 'Deadlift',
+        Lift.squat => tr('Squat'),
+        Lift.bench => tr('Bench'),
+        Lift.deadlift => tr('Deadlift'),
       };
 
   String get short => switch (this) {
@@ -39,9 +40,9 @@ enum RefPosition { left, head, right }
 
 extension RefPositionX on RefPosition {
   String get label => switch (this) {
-        RefPosition.left => 'Left',
-        RefPosition.head => 'Head',
-        RefPosition.right => 'Right',
+        RefPosition.left => tr('Left'),
+        RefPosition.head => tr('Head'),
+        RefPosition.right => tr('Right'),
       };
 }
 
@@ -197,7 +198,21 @@ class Lifter {
   String get shortName {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.length < 2) return name;
-    return '${parts.first} ${parts.last[0]}.';
+    final s = '${parts.first} ${parts.last[0]}.';
+    // In right-to-left text a Latin "Nia O." would show as ".Nia O":
+    // isolate it so it reads in its own direction.
+    return L.rtl ? '\u2068$s\u2069' : s;
+  }
+
+  /// 'Raw' or 'Equipped': raw, classic and wraps lift raw; single-ply,
+  /// multi-ply and other gear count as equipped.
+  String get kind => equipmentKind(equipment);
+
+  static String equipmentKind(String equipment) {
+    final e = equipment.trim().toLowerCase();
+    return e.isEmpty || e.startsWith('raw') || e.contains('wraps') || e.contains('classic') || e.contains('sleeves')
+        ? 'Raw'
+        : 'Equipped';
   }
 
   String get initials {
@@ -316,19 +331,19 @@ extension ScoringFormulaX on ScoringFormula {
   String get label => switch (this) {
         ScoringFormula.dots => 'DOTS',
         ScoringFormula.gl => 'GL',
-        ScoringFormula.recordPct => '% of WR',
+        ScoringFormula.recordPct => tr('% of WR'),
       };
 
   String get explain => switch (this) {
-        ScoringFormula.dots => 'DOTS: bodyweight-adjusted total',
-        ScoringFormula.gl => 'IPF GL points: bodyweight-adjusted total',
-        ScoringFormula.recordPct => "Total as a % of the world record total in the lifter's class",
+        ScoringFormula.dots => tr('DOTS: bodyweight-adjusted total'),
+        ScoringFormula.gl => tr('IPF GL points: bodyweight-adjusted total'),
+        ScoringFormula.recordPct => tr('Total as a % of the world record total in the lifter\'s class'),
       };
 
   /// "402.1 DOTS", "121.3 GL", "101.3% of WR".
   String format(double v) => switch (this) {
-        ScoringFormula.recordPct => '${v.toStringAsFixed(1)}% of WR',
-        _ => '${v.toStringAsFixed(1)} $label',
+        ScoringFormula.recordPct => tr('{0}% of WR', [_dec(v)]),
+        _ => '${_dec(v)} $label',
       };
 
   /// The formula a meet is scored by, from its name and federation.
@@ -448,7 +463,52 @@ class MeetDay {
   /// "Day 2", or the name the meet gives it.
   final String label;
 
-  String get title => label.isNotEmpty ? label : 'Day $number';
+  String get title => label.isNotEmpty ? label : tr('Day {0}', [number]);
+}
+
+/// One of the separate meets inside what a source publishes as one: a day
+/// of a multi-day meet, and/or its raw or its equipped lifters. Raw and
+/// equipped lifters compete separately, and each day of a multi-day meet
+/// is followed on its own.
+class MeetPart {
+  const MeetPart({this.day, this.equipment});
+
+  /// The day (1 = first); null for a one-day meet.
+  final int? day;
+
+  /// 'Raw' or 'Equipped'; null when the meet (or day) has only one kind.
+  final String? equipment;
+
+  static const all = MeetPart();
+
+  bool get isAll => day == null && equipment == null;
+
+  /// Stored form: "2|Raw", "|Equipped", "1|".
+  String get key => '${day ?? ''}|${equipment ?? ''}';
+
+  static MeetPart? parse(String? key) {
+    if (key == null || !key.contains('|')) return null;
+    final i = key.indexOf('|');
+    final e = key.substring(i + 1);
+    return MeetPart(day: int.tryParse(key.substring(0, i)), equipment: e.isEmpty ? null : e);
+  }
+
+  /// "Day 2 · Raw", "Equipped", "Day 1".
+  String get label => [
+        if (day != null) tr('Day {0}', [day]),
+        if (equipment != null) tr(equipment!),
+      ].join(' · ');
+
+  bool includes(Lifter l) => (day == null || l.day == day) && (equipment == null || l.kind == equipment);
+
+  @override
+  bool operator ==(Object other) => other is MeetPart && other.day == day && other.equipment == equipment;
+
+  @override
+  int get hashCode => Object.hash(day, equipment);
+
+  @override
+  String toString() => 'MeetPart($key)';
 }
 
 /// When a session lifts, from the meet's published schedule.
@@ -519,13 +579,79 @@ class MeetState {
 
   bool get multiDay => days.length > 1;
 
+  /// Day [number] of the meet, if it lists its days.
+  MeetDay? day(int number) {
+    for (final d in days) {
+      if (d.number == number) return d;
+    }
+    return null;
+  }
+
   SessionInfo? sessionInfo(int day, int session) => sessions[SessionInfo.key(day, session)];
 
   /// "Session 3", "Day 2 · Session 1", "Primetime".
   String sessionLabel(Lifter l) {
     final info = sessionInfo(l.day, l.session);
-    final name = info != null && info.label.isNotEmpty ? info.label : 'Session ${l.session}';
-    return multiDay ? '${days.length >= l.day ? days[l.day - 1].title : 'Day ${l.day}'} · $name' : name;
+    final name = info != null && info.label.isNotEmpty ? info.label : tr('Session {0}', [l.session]);
+    return multiDay ? '${day(l.day)?.title ?? tr('Day {0}', [l.day])} · $name' : name;
+  }
+
+  /// The days lifters lift on, when there is more than one.
+  List<int> get dayNumbers {
+    final fromDays = [for (final d in days) d.number]..sort();
+    if (fromDays.length > 1) return fromDays;
+    final fromLifters = {for (final l in lifters.values) l.day}.toList()..sort();
+    return fromLifters.length > 1 ? fromLifters : const [];
+  }
+
+  /// The separate meets in this one: one per day of a multi-day meet, and
+  /// raw and equipped apart where both lift (Raw first). A meet with one
+  /// day and one kind is a single part, [MeetPart.all].
+  List<MeetPart> get parts {
+    final out = <MeetPart>[];
+    final dayList = dayNumbers;
+    for (final d in dayList.isEmpty ? const <int?>[null] : dayList) {
+      final kinds = {
+        for (final l in lifters.values)
+          if (d == null || l.day == d) l.kind,
+      };
+      if (kinds.length > 1) {
+        for (final k in const ['Raw', 'Equipped']) {
+          if (kinds.contains(k)) out.add(MeetPart(day: d, equipment: k));
+        }
+      } else {
+        out.add(MeetPart(day: d));
+      }
+    }
+    return out;
+  }
+
+  /// This meet narrowed to one [part]: its lifters, and for a day, that
+  /// day's platforms (when days have their own) and schedule entry.
+  MeetState only(MeetPart part) {
+    if (part.isAll) return this;
+    final d = part.day;
+    final platformDays = {for (final p in platforms) p.day};
+    return MeetState(
+      id: id,
+      name: name,
+      source: source,
+      lifters: {
+        for (final e in lifters.entries)
+          if (part.includes(e.value)) e.key: e.value,
+      },
+      platforms: d != null && platformDays.length > 1 ? [for (final p in platforms) if (p.day == d) p] : platforms,
+      date: date,
+      federation: federation,
+      units: units,
+      updatedAt: updatedAt,
+      scoring: scoring,
+      worldRecords: worldRecords,
+      scouting: scouting,
+      note: note,
+      days: d == null ? days : [for (final x in days) if (x.number == d) x],
+      sessions: sessions,
+    );
   }
 
   /// 'M|Raw|74', 'F|Equipped|84+'.
@@ -586,3 +712,6 @@ class MeetState {
           if (l.team.trim().isNotEmpty) l.team.trim(),
       };
 }
+
+/// One decimal with the language's decimal mark.
+String _dec(double v) => decimalMark == '.' ? v.toStringAsFixed(1) : v.toStringAsFixed(1).replaceAll('.', decimalMark);

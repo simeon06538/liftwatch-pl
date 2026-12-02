@@ -1,5 +1,5 @@
 // Records ~17 s of LiftWatch (web build) as WebM at 750x1624.
-const { chromium } = require('C:/Users/simeo/shep3proj/frontend/node_modules/playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_DIR || 'playwright'); // npm i -D playwright, or set PLAYWRIGHT_DIR to a Playwright install
 const fs = require('fs');
 (async () => {
   const outDir = process.argv[2];

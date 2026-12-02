@@ -4,14 +4,18 @@ import '../data/roster_import.dart';
 import '../engine/forecast.dart';
 import '../models/meet_models.dart';
 import '../state/meet_controller.dart';
+import '../state/app_settings.dart';
 import 'app.dart';
 import 'format.dart';
 import 'lifter_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+import '../l10n/l10n.dart';
+
 /// Roster and pre-meet scouting for the open meet.
 void showRosterSheet(BuildContext context) {
+  Haptic.tap();
   final c = MeetScope.read(context);
   showModalBottomSheet<void>(
     context: context,
@@ -24,12 +28,16 @@ void showRosterSheet(BuildContext context) {
 /// Paste names or a link. With [intoCurrentMeet] the lifters are added to
 /// the open meet; otherwise a roster of its own is opened.
 void showRosterImport(BuildContext context, {bool intoCurrentMeet = false}) {
+  Haptic.tap();
   final c = MeetScope.read(context);
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => MeetScope(controller: c, child: RosterImportSheet(intoCurrentMeet: intoCurrentMeet)),
+    builder: (_) => MeetScope(
+      controller: c,
+      child: RosterImportSheet(intoCurrentMeet: intoCurrentMeet),
+    ),
   );
 }
 
@@ -48,9 +56,9 @@ class PreMeetBanner extends StatelessWidget {
     final n = meet.lifters.length;
     final pending = c.scoutPending;
     final text = n == 0
-        ? 'No lifters entered yet. Add the line-up from a list or link.'
-        : '${meet.source == MeetSource.roster ? 'Imported roster' : 'Not started'} · $n lifters · '
-            '${pending > 0 ? 'scouting ${c.scoutedCount}/$n…' : '${c.scoutedCount} scouted on OpenPowerlifting'}';
+        ? tr('No lifters entered yet. Add the line-up from a list or link.')
+        : '${meet.source == MeetSource.roster ? tr('Imported roster') : tr('Not started')} · ${tr('{0} lifters', [n])} · '
+              '${pending > 0 ? tr('scouting {0}/{1}…', [c.scoutedCount, n]) : tr('{0} scouted on OpenPowerlifting', [c.scoutedCount])}';
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 4),
       child: GestureDetector(
@@ -61,11 +69,16 @@ class PreMeetBanner extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           child: Row(
             children: [
-              const Icon(Icons.travel_explore_rounded, color: LW.accent2),
+              Icon(Icons.travel_explore_rounded, color: LW.accent2),
               const SizedBox(width: 10),
-              Expanded(child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700))),
-              Text(n == 0 ? 'Add' : 'Roster', style: const TextStyle(color: LW.accent2, fontWeight: FontWeight.w900)),
-              const Icon(Icons.chevron_right_rounded, color: LW.accent2),
+              Expanded(
+                child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              Text(
+                n == 0 ? tr('Add') : tr('Roster'),
+                style: TextStyle(color: LW.accent2, fontWeight: FontWeight.w900),
+              ),
+              Icon(Icons.chevron_right_rounded, color: LW.accent2),
             ],
           ),
         ),
@@ -92,7 +105,10 @@ class _RosterSheetState extends State<RosterSheet> {
     final f = Forecast.of(meet);
     final genders = f.genders;
     final gender = _gender != null && genders.contains(_gender) ? _gender! : (genders.isEmpty ? null : genders.first);
-    final lifters = [for (final l in meet.lifters.values) if (gender == null || l.gender == gender || l.gender.isEmpty) l];
+    final lifters = [
+      for (final l in meet.lifters.values)
+        if (gender == null || l.gender == gender || l.gender.isEmpty) l,
+    ];
     final race = gender == null ? null : f.race(RaceFilter(gender: gender));
     double score(Lifter l) => f.lifter(l).hasData ? f.lifter(l).expectedScore : -1;
     lifters.sort((a, b) {
@@ -113,8 +129,8 @@ class _RosterSheetState extends State<RosterSheet> {
         children: [
           Text(meet.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
           Text(
-            '${meet.lifters.length} lifters${imported > 0 ? ' ($imported imported)' : ''} · ${meet.notStarted ? 'not started' : 'under way'}',
-            style: const TextStyle(color: LW.text2),
+            '${tr('{0} lifters', [meet.lifters.length])}${imported > 0 ? ' (${tr('{0} imported', [imported])})' : ''} · ${meet.notStarted ? tr('not started') : tr('under way')}',
+            style: TextStyle(color: LW.text2),
           ),
           const SizedBox(height: 10),
           Glass(
@@ -125,25 +141,26 @@ class _RosterSheetState extends State<RosterSheet> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.travel_explore_rounded, color: LW.accent2),
+                    Icon(Icons.travel_explore_rounded, color: LW.accent2),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         !c.canScout
-                            ? 'Scouting is for live meets and rosters (a replay already has its results).'
+                            ? tr('Scouting is for live meets and rosters (a replay already has its results).')
                             : pending > 0
-                                ? 'Scouting on OpenPowerlifting… ${c.scoutedCount} found, $pending to go'
-                                : 'Scouted ${c.scoutedCount} of ${meet.lifters.length} on OpenPowerlifting',
+                            ? tr('Scouting on OpenPowerlifting… {0} found, {1} to go', [c.scoutedCount, pending])
+                            : tr('Scouted {0} of {1} on OpenPowerlifting', [c.scoutedCount, meet.lifters.length]),
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
-                    if (pending > 0) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    if (pending > 0) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Best lifts and total from the two years before this meet, class and bodyweight from their latest meet. '
-                  'Until openers are in, forecasts start each lift at 91% of that best.',
+                Text(
+                  tr(
+                    'Best lifts and total from the two years before this meet, class and bodyweight from their latest meet. Until openers are in, forecasts start each lift at 91% of that best.',
+                  ),
                   style: TextStyle(color: LW.text2, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
@@ -155,15 +172,14 @@ class _RosterSheetState extends State<RosterSheet> {
                       FilledButton.tonalIcon(
                         onPressed: () => c.scoutLifters(),
                         icon: const Icon(Icons.search_rounded, size: 18),
-                        label: Text('Scout ${unknown == meet.lifters.length ? 'all ' : ''}$unknown'),
+                        label: Text((unknown == meet.lifters.length ? tr('Scout all {0}', [unknown]) : tr('Scout {0}', [unknown]))),
                       ),
                     OutlinedButton.icon(
                       onPressed: () => showRosterImport(context, intoCurrentMeet: true),
                       icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                      label: const Text('Add from a list or link'),
+                      label: Text(tr('Add from a list or link')),
                     ),
-                    if (imported > 0)
-                      TextButton(onPressed: c.clearImported, child: const Text('Remove imported')),
+                    if (imported > 0) TextButton(onPressed: c.clearImported, child: Text(tr('Remove imported'))),
                   ],
                 ),
               ],
@@ -179,18 +195,18 @@ class _RosterSheetState extends State<RosterSheet> {
                 children: [
                   for (final g in genders)
                     ChoiceChip(
-                      label: Text(g == 'F' ? 'Women' : 'Men'),
+                      label: Text(g == 'F' ? tr('Women') : tr('Men')),
                       selected: g == gender,
                       onSelected: (_) => setState(() => _gender = g),
                     ),
                 ],
               ),
             ),
-          SectionTitle(meet.notStarted ? 'Projected standings' : 'Forecast standings'),
+          SectionTitle(meet.notStarted ? tr('Projected standings') : tr('Forecast standings')),
           if (lifters.isEmpty)
-            const Glass(
+            Glass(
               child: Text(
-                'No lifters entered on LiftingCast yet. Add them from a published list or link above.',
+                tr('No lifters entered on LiftingCast yet. Add them from a published list or link above.'),
                 style: TextStyle(color: LW.text2),
               ),
             ),
@@ -217,26 +233,25 @@ class _ScoringPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meet = controller.meet!;
-    final options = [
-      ScoringFormula.dots,
-      ScoringFormula.gl,
-      if (meet.worldRecords.isNotEmpty) ScoringFormula.recordPct,
-    ];
+    final options = [ScoringFormula.dots, ScoringFormula.gl, if (meet.worldRecords.isNotEmpty) ScoringFormula.recordPct];
     return Row(
       children: [
-        const Icon(Icons.military_tech_rounded, size: 18, color: LW.text2),
+        Icon(Icons.military_tech_rounded, size: 18, color: LW.text2),
         const SizedBox(width: 6),
         Expanded(
-          child: Text('Best Lifter: ${meet.scoring.explain}', style: const TextStyle(color: LW.text2, fontSize: 12.5)),
+          child: Text(tr('Best Lifter: {0}', [meet.scoring.explain]), style: TextStyle(color: LW.text2, fontSize: 12.5)),
         ),
         PopupMenuButton<ScoringFormula>(
-          tooltip: 'Scoring formula',
+          tooltip: tr('Scoring formula'),
           initialValue: meet.scoring,
           onSelected: controller.setScoring,
           itemBuilder: (_) => [for (final o in options) PopupMenuItem(value: o, child: Text(o.explain))],
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Text('Change', style: TextStyle(color: LW.accent2, fontWeight: FontWeight.w800)),
+            child: Text(
+              tr('Change'),
+              style: TextStyle(color: LW.accent2, fontWeight: FontWeight.w800),
+            ),
           ),
         ),
       ],
@@ -270,20 +285,23 @@ class _RosterRow extends StatelessWidget {
     final String detail;
     if (s != null) {
       detail = [
-        if (s.namesakes > 0) '⚠ ${s.namesakes + 1} share this name',
-        if (s.weightClass.isNotEmpty) '${s.weightClass} kg',
-        if (s.bodyweight != null) 'bw ${kg(s.bodyweight)}',
-        if (s.total != null) 'best ${kg(s.total)}${s.totalDate.length >= 7 ? ' (${s.totalDate.substring(0, 7)})' : ''}',
-        if (!s.recent) 'older results',
+        if (s.namesakes > 0) tr('⚠ {0} share this name', [s.namesakes + 1]),
+        if (s.weightClass.isNotEmpty) tr('{0} kg', [s.weightClass]),
+        if (s.bodyweight != null) tr('bw {0}', [kg(s.bodyweight)]),
+        if (s.total != null) '${tr('best {0}', [kg(s.total)])}${s.totalDate.length >= 7 ? ' (${s.totalDate.substring(0, 7)})' : ''}',
+        if (!s.recent) tr('older results'),
       ].join(' · ');
     } else if (c.scout.isPending(l.name)) {
-      detail = 'Looking up on OpenPowerlifting…';
+      detail = tr('Looking up on OpenPowerlifting…');
     } else if (c.scout.failed(l.name)) {
-      detail = 'Lookup failed (offline?)';
+      detail = tr('Lookup failed (offline?)');
     } else if (c.scoutMissing(l)) {
-      detail = 'Not found on OpenPowerlifting';
+      detail = tr('Not found on OpenPowerlifting');
     } else {
-      detail = [if (l.weightClass.isNotEmpty) l.weightClass, if (l.bodyweight != null) 'bw ${fmtNum(l.bodyweight!)}'].join(' · ');
+      detail = [
+        if (l.weightClass.isNotEmpty) l.weightClass,
+        if (l.bodyweight != null) tr('bw {0}', [fmtNum(l.bodyweight!)]),
+      ].join(' · ');
     }
     final has = forecast.hasData;
     return Padding(
@@ -297,7 +315,10 @@ class _RosterRow extends StatelessWidget {
             children: [
               SizedBox(
                 width: 28,
-                child: Text(rank == null ? '' : '$rank', style: const TextStyle(fontWeight: FontWeight.w900, color: LW.text2)),
+                child: Text(
+                  rank == null ? '' : '$rank',
+                  style: TextStyle(fontWeight: FontWeight.w900, color: LW.text2),
+                ),
               ),
               Expanded(
                 child: Column(
@@ -306,23 +327,31 @@ class _RosterRow extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(l.name,
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                          child: Text(
+                            l.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
                         if (l.imported)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(left: 6),
                             child: Icon(Icons.playlist_add_check_rounded, size: 15, color: LW.text3),
                           ),
                         if (c.watched.contains(l.id))
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(left: 4),
                             child: Icon(Icons.visibility_rounded, size: 14, color: LW.accent2),
                           ),
                       ],
                     ),
-                    Text(detail,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: LW.text3, fontSize: 12)),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: LW.text3, fontSize: 12),
+                    ),
                   ],
                 ),
               ),
@@ -330,11 +359,13 @@ class _RosterRow extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(fmtW(meet, (forecast.expected / (meet.isKg ? 2.5 : 5)).round() * (meet.isKg ? 2.5 : 5)),
-                        style: const TextStyle(fontWeight: FontWeight.w900)),
+                    Text(
+                      fmtW(meet, (forecast.expected / (meet.isKg ? 2.5 : 5)).round() * (meet.isKg ? 2.5 : 5)),
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
                     Text(
                       '${meet.scoring.format(forecast.expectedScore)}${winChance != null && winChance! >= 0.005 ? ' · ${(winChance! * 100).round()}%' : ''}',
-                      style: const TextStyle(color: LW.text3, fontSize: 11),
+                      style: TextStyle(color: LW.text3, fontSize: 11),
                     ),
                   ],
                 ),
@@ -360,7 +391,7 @@ class RosterImportSheet extends StatefulWidget {
 
 class _RosterImportSheetState extends State<RosterImportSheet> {
   late final RosterFetcher _fetcher = widget.fetcher ?? RosterFetcher();
-  final _name = TextEditingController(text: 'My roster');
+  final _name = TextEditingController(text: tr('My roster'));
   final _text = TextEditingController();
   final _link = TextEditingController();
   List<RosterEntry> _entries = const [];
@@ -379,9 +410,9 @@ class _RosterImportSheetState extends State<RosterImportSheet> {
   }
 
   void _parse() => setState(() {
-        _entries = RosterParser.parse(_text.text);
-        _skip.removeWhere((n) => !_entries.any((e) => e.name == n));
-      });
+    _entries = RosterParser.parse(_text.text);
+    _skip.removeWhere((n) => !_entries.any((e) => e.name == n));
+  });
 
   Future<void> _fetch() async {
     setState(() {
@@ -392,7 +423,7 @@ class _RosterImportSheetState extends State<RosterImportSheet> {
       final text = await _fetcher.fetchText(_link.text);
       _text.text = text;
       _parse();
-      if (_entries.isEmpty) _error = 'No names found on that page. Copy the list and paste it instead.';
+      if (_entries.isEmpty) _error = tr('No names found on that page. Copy the list and paste it instead.');
     } catch (e) {
       _error = '$e'.replaceFirst('FormatException: ', '');
     } finally {
@@ -401,19 +432,19 @@ class _RosterImportSheetState extends State<RosterImportSheet> {
   }
 
   Future<void> _go(MeetController c) async {
-    final chosen = [for (final e in _entries) if (!_skip.contains(e.name)) e];
+    final chosen = [
+      for (final e in _entries)
+        if (!_skip.contains(e.name)) e,
+    ];
     if (chosen.isEmpty) return;
     Navigator.of(context).pop();
     if (widget.intoCurrentMeet) {
       await c.importRoster(chosen);
     } else {
-      final name = _name.text.trim().isEmpty ? 'My roster' : _name.text.trim();
-      await c.openRoster(RosterDraft(
-        id: 'roster-${DateTime.now().millisecondsSinceEpoch}',
-        name: name,
-        federation: _ipf ? 'IPF' : '',
-        entries: chosen,
-      ));
+      final name = _name.text.trim().isEmpty ? tr('My roster') : _name.text.trim();
+      await c.openRoster(
+        RosterDraft(id: 'roster-${DateTime.now().millisecondsSinceEpoch}', name: name, federation: _ipf ? 'IPF' : '', entries: chosen),
+      );
     }
   }
 
@@ -432,28 +463,31 @@ class _RosterImportSheetState extends State<RosterImportSheet> {
           controller: scroll,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           children: [
-            Text(widget.intoCurrentMeet ? 'Add lifters to this meet' : 'Scout a roster',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-            const Text(
-              'For meets whose line-up is published somewhere else (a federation page, nominations, a press release). '
-              'LiftWatch looks every name up on OpenPowerlifting for best lifts, class and a forecast.',
+            Text(
+              widget.intoCurrentMeet ? tr('Add lifters to this meet') : tr('Scout a roster'),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+            ),
+            Text(
+              tr(
+                'For meets whose line-up is published somewhere else (a federation page, nominations, a press release). LiftWatch looks every name up on OpenPowerlifting for best lifts, class and a forecast.',
+              ),
               style: TextStyle(color: LW.text2, fontSize: 12.5),
             ),
             if (saved.isNotEmpty) ...[
-              const SectionTitle('Saved rosters'),
+              SectionTitle(tr('Saved rosters')),
               for (final d in saved)
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.groups_rounded),
                   title: Text(d.name),
-                  subtitle: Text('${d.entries.length} lifters'),
+                  subtitle: Text(tr('{0} lifters', [d.entries.length])),
                   onTap: () {
                     Navigator.of(context).pop();
                     c.openRoster(d);
                   },
                   trailing: IconButton(
-                    tooltip: 'Delete',
+                    tooltip: tr('Delete'),
                     icon: const Icon(Icons.delete_outline_rounded),
                     onPressed: () => c.deleteRoster(d.id),
                   ),
@@ -463,53 +497,53 @@ class _RosterImportSheetState extends State<RosterImportSheet> {
               const SizedBox(height: 12),
               TextField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'Meet name', isDense: true, border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Meet name'), isDense: true, border: OutlineInputBorder()),
               ),
-              SwitchListTile(
+              SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 value: _ipf,
                 onChanged: (v) => setState(() => _ipf = v),
-                title: const Text('IPF meet (score Best Lifter by GL points)'),
+                title: Text(tr('IPF meet (score Best Lifter by GL points)')),
               ),
             ],
-            const SectionTitle('From a link'),
+            SectionTitle(tr('From a link')),
             Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _link,
                     keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isDense: true,
-                      hintText: 'https://… page or CSV with the line-up',
+                      hintText: tr('https://… page or CSV with the line-up'),
                       border: OutlineInputBorder(),
                     ),
                     onSubmitted: (_) => _fetch(),
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(onPressed: _fetching ? null : _fetch, child: Text(_fetching ? '…' : 'Fetch')),
+                FilledButton(onPressed: _fetching ? null : _fetch, child: Text(_fetching ? '…' : tr('Fetch'))),
               ],
             ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(_error!, style: const TextStyle(color: LW.red)),
+                child: Text(_error!, style: TextStyle(color: LW.red)),
               ),
-            const SectionTitle('Or paste names'),
+            SectionTitle(tr('Or paste names')),
             TextField(
               controller: _text,
               minLines: 5,
               maxLines: 10,
-              decoration: const InputDecoration(
-                hintText: 'One lifter per line. Class, sex and team are optional:\nWill Ball, 93, M, USA\nCranon Worford 76kg',
+              decoration: InputDecoration(
+                hintText: tr('One lifter per line. Class, sex and team are optional:\nWill Ball, 93, M, USA\nCranon Worford 76kg'),
                 border: OutlineInputBorder(),
               ),
               onChanged: (_) => _parse(),
             ),
             const SizedBox(height: 8),
             if (_entries.isNotEmpty) ...[
-              Text('$chosen of ${_entries.length} names selected', style: const TextStyle(color: LW.text2)),
+              Text(tr('{0} of {1} names selected', [chosen, _entries.length]), style: TextStyle(color: LW.text2)),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 6,
@@ -531,7 +565,7 @@ class _RosterImportSheetState extends State<RosterImportSheet> {
               child: FilledButton.icon(
                 onPressed: chosen > 0 ? () => _go(c) : null,
                 icon: const Icon(Icons.travel_explore_rounded),
-                label: Text(widget.intoCurrentMeet ? 'Add and scout $chosen lifters' : 'Scout $chosen lifters'),
+                label: Text(widget.intoCurrentMeet ? tr('Add and scout {0} lifters', [chosen]) : tr('Scout {0} lifters', [chosen])),
               ),
             ),
           ],

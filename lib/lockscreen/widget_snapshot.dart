@@ -4,6 +4,7 @@ import '../models/meet_models.dart';
 import '../state/meet_controller.dart';
 import '../ui/format.dart';
 
+import '../l10n/l10n.dart';
 /// Everything the lock-screen surfaces show, flattened to strings so the
 /// same data feeds the Android widget, the ongoing notification, the iOS
 /// widget / Live Activity and the in-app preview.
@@ -63,12 +64,12 @@ class WidgetSnapshot {
 
   /// One-line text for notifications.
   String get headline => out < 0
-      ? '$lifterName is done'
+      ? tr('{0} is done', [lifterName])
       : '$lifterName · ${estimated && out > 2 ? '~' : ''}$outLabel';
 
   String get body => [
-        if (nextLabel.isNotEmpty) 'Next: $nextLabel',
-        if (nowName.isNotEmpty) 'Now: $nowName $nowLabel',
+        if (nextLabel.isNotEmpty) tr('Next: {0}', [nextLabel]),
+        if (nowName.isNotEmpty) tr('Now: {0} {1}', [nowName, nowLabel]),
         if (needLabel.isNotEmpty) needLabel,
       ].join('\n');
 
@@ -97,14 +98,14 @@ class WidgetSnapshot {
     if (rivals.isNotEmpty) {
       final r = rivals.first;
       need = r.need.reached
-          ? 'Ahead of ${r.rival.firstName}'
-          : 'Needs ${fmtW(meet, r.need.remaining)} ${r.need.remainingLabel} to pass ${r.rival.firstName}';
+          ? tr('Ahead of {0}', [r.rival.firstName])
+          : tr('Needs {0} {1} to pass {2}', [fmtW(meet, r.need.remaining), tr(r.need.remainingLabel), r.rival.firstName]);
     } else {
       final q = c.qtNeed(me);
       if (q != null) {
         need = q.reached
-            ? 'QT hit (${fmtW(meet, q.target)})'
-            : 'QT ${fmtW(meet, q.target)}: needs ${fmtW(meet, q.remaining)} ${q.remainingLabel}';
+            ? tr('QT hit ({0})', [fmtW(meet, q.target)])
+            : tr('QT {0}: needs {1} {2}', [fmtW(meet, q.target), fmtW(meet, q.remaining), tr(q.remainingLabel)]);
       }
     }
 
@@ -114,15 +115,15 @@ class WidgetSnapshot {
       out: out ?? -1,
       outLabel: LiftingOrder.outLabel(out),
       nextLabel: next == null
-          ? 'Total ${fmtW(meet, Scoring.total(me))}'
-          : '${next.label} · ${next.weight == null ? 'TBD' : fmtW(meet, next.weight!)}',
+          ? tr('Total {0}', [fmtW(meet, Scoring.total(me))])
+          : '${next.label} · ${next.weight == null ? tr('TBD') : fmtW(meet, next.weight!)}',
       waitLabel: out == null || out == 0
           ? ''
-          : '~${LiftingOrder.estimateWait(out).inMinutes} min',
+          : tr('~{0} min', [LiftingOrder.estimateWait(out).inMinutes]),
       nowName: now?.lifter.shortName ?? '',
       nowLabel: now == null
           ? ''
-          : '${now.label} · ${now.weight == null ? 'TBD' : fmtW(meet, now.weight!)}',
+          : '${now.label} · ${now.weight == null ? tr('TBD') : fmtW(meet, now.weight!)}',
       lights: lights,
       needLabel: need,
       estimated: order.isEstimate(me.id),

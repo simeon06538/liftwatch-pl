@@ -9,6 +9,8 @@ import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+import '../l10n/l10n.dart';
+
 class OrderScreen extends StatefulWidget {
   const OrderScreen({super.key});
 
@@ -30,17 +32,36 @@ class _OrderScreenState extends State<OrderScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const MeetHeader(title: 'Order'),
+                MeetHeader(title: tr('Order')),
                 const SizedBox(height: 8),
                 SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 0, label: Text('Lifting order'), icon: Icon(Icons.low_priority_rounded)),
-                    ButtonSegment(value: 1, label: Text('Scoreboard'), icon: Icon(Icons.grid_on_rounded)),
+                  segments: [
+                    ButtonSegment(value: 0, label: Text(tr('Lifting order')), icon: Icon(Icons.low_priority_rounded)),
+                    ButtonSegment(value: 1, label: Text(tr('Scoreboard')), icon: Icon(Icons.grid_on_rounded)),
                   ],
                   selected: {_view},
                   onSelectionChanged: (s) => setState(() => _view = s.first),
                 ),
                 const SizedBox(height: 10),
+                if ((c.meet?.platforms.length ?? 0) > 1) ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final p in c.meet!.platforms)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 8),
+                            child: ChoiceChip(
+                              label: Text(c.platformLabel(p.id)),
+                              selected: p.id == c.platformId,
+                              onSelected: (_) => c.selectPlatform(p.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
               ],
             ),
           ),
@@ -61,30 +82,48 @@ class _OrderList extends StatelessWidget {
     final c = MeetScope.of(context);
     final q = order.queue;
     if (q.isEmpty) {
-      return const SliverToBoxAdapter(
+      return SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text('No attempts left on this platform.', style: TextStyle(color: LW.text2)),
+          child: Text(tr('No attempts left on this platform.'), style: TextStyle(color: LW.text2)),
         ),
       );
     }
-    final shown = q.length > 60 ? q.sublist(0, 60) : q;
+    // This meet's lifters, numbered by their place in the whole platform's
+    // line (raw and equipped lifters sharing a flight both count).
+    final rows = <(int, QueueEntry, int)>[];
+    var between = 0;
+    for (final (i, e) in q.take(80).indexed) {
+      if (c.inPart(e.lifter)) {
+        rows.add((i, e, between));
+        between = 0;
+      } else {
+        between++;
+      }
+    }
+    final shown = rows.length > 60 ? rows.sublist(0, 60) : rows;
+    final other = c.part.equipment == null ? '' : tr(c.part.equipment == 'Raw' ? 'Equipped' : 'Raw');
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverList.builder(
         itemCount: shown.length,
-        itemBuilder: (context, i) {
-          final e = shown[i];
-          final prev = i == 0 ? null : shown[i - 1];
+        itemBuilder: (context, k) {
+          final (i, e, skipped) = shown[k];
+          final prev = k == 0 ? null : shown[k - 1].$2;
           final newBlock = prev == null || prev.groupIndex != e.groupIndex;
           final watched = c.watched.contains(e.lifter.id);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (newBlock)
-                SectionTitle(c.hasSessions(order.platformId)
-                    ? '${c.sessionAndFlight(e.lifter)} · ${e.lift.label} round ${e.round}'
-                    : 'Flight ${e.lifter.flight} · ${e.lift.label} round ${e.round}'),
+              if (newBlock) SectionTitle(tr('{0} · {1} round {2}', [c.sessionAndFlight(e.lifter), e.lift.label, e.round])),
+              if (skipped > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6, left: 4),
+                  child: Text(
+                    trn(skipped, '{0} {1} lifter in between', '{0} {1} lifters in between', [skipped, other]),
+                    style: TextStyle(color: LW.text3, fontSize: 11.5),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: GestureDetector(
@@ -98,7 +137,7 @@ class _OrderList extends StatelessWidget {
                         SizedBox(
                           width: 34,
                           child: Text(
-                            i == 0 ? 'NOW' : '$i',
+                            i == 0 ? tr('NOW') : '$i',
                             style: TextStyle(
                               color: i == 0 ? LW.good : (i <= 2 ? LW.yellow : LW.text2),
                               fontWeight: FontWeight.w900,
@@ -113,19 +152,23 @@ class _OrderList extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(e.lifter.name,
-                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                               Text(
-                                '${e.lifter.team.isEmpty ? 'Unattached' : e.lifter.team} · ${e.lifter.weightClass} · lot ${e.lifter.lot}',
+                                e.lifter.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: LW.text3, fontSize: 11.5),
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                '${e.lifter.team.isEmpty ? tr('Unattached') : e.lifter.team} · ${e.lifter.weightClass} · ${tr('lot {0}', [e.lifter.lot])}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: LW.text3, fontSize: 11.5),
                               ),
                             ],
                           ),
                         ),
                         Text(
-                          e.weight == null ? 'TBD' : '${e.estimated ? '~' : ''}${fmtNum(e.weight!)}',
+                          e.weight == null ? tr('TBD') : '${e.estimated ? '~' : ''}${fmtNum(e.weight!)}',
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 16,
@@ -135,9 +178,8 @@ class _OrderList extends StatelessWidget {
                         ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
-                          tooltip: watched ? 'Stop watching' : 'Watch',
-                          icon: Icon(watched ? Icons.star_rounded : Icons.star_outline_rounded,
-                              color: watched ? LW.yellow : LW.text3),
+                          tooltip: watched ? tr('Stop watching') : tr('Watch'),
+                          icon: Icon(watched ? Icons.star_rounded : Icons.star_outline_rounded, color: watched ? LW.yellow : LW.text3),
                           onPressed: () => c.toggleWatch(e.lifter.id),
                         ),
                       ],
@@ -159,7 +201,8 @@ class _Scoreboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MeetScope.of(context);
-    final meet = c.meet!;
+    final meet = c.meet;
+    if (meet == null) return const SizedBox.shrink();
     final places = Scoring.places(meet);
     final lifters = meet.lifters.values.where((l) => l.platformId == c.platformId).toList()
       ..sort((a, b) {
@@ -172,11 +215,13 @@ class _Scoreboard extends StatelessWidget {
 
     const cell = 50.0;
     Widget head(String t, {double w = cell}) => SizedBox(
-          width: w,
-          child: Text(t,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: LW.text3, fontSize: 11, fontWeight: FontWeight.w800)),
-        );
+      width: w,
+      child: Text(
+        t,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: LW.text3, fontSize: 11, fontWeight: FontWeight.w800),
+      ),
+    );
 
     return SliverToBoxAdapter(
       child: SingleChildScrollView(
@@ -187,14 +232,16 @@ class _Scoreboard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: [
-                head('#', w: 26),
-                head('LIFTER', w: 150),
-                for (final l in Lift.values)
-                  for (var n = 1; n <= 3; n++) head('${l.short}$n'),
-                head('TOTAL', w: 62),
-                head(meet.scoring.label, w: 56),
-              ]),
+              Row(
+                children: [
+                  head('#', w: 26),
+                  head(tr('LIFTER'), w: 150),
+                  for (final l in Lift.values)
+                    for (var n = 1; n <= 3; n++) head('${l.short}$n'),
+                  head(tr('TOTAL'), w: 62),
+                  head(meet.scoring.label, w: 56),
+                ],
+              ),
               const SizedBox(height: 6),
               for (final l in lifters)
                 InkWell(
@@ -205,17 +252,18 @@ class _Scoreboard extends StatelessWidget {
                       children: [
                         SizedBox(
                           width: 26,
-                          child: Text('${places[l.id] ?? '–'}',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  color: places[l.id] == 1 ? LW.yellow : LW.text2, fontWeight: FontWeight.w800)),
+                          child: Text(
+                            '${places[l.id] ?? '–'}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: places[l.id] == 1 ? LW.yellow : LW.text2, fontWeight: FontWeight.w800),
+                          ),
                         ),
                         SizedBox(
                           width: 150,
                           child: Row(
                             children: [
                               if (c.watched.contains(l.id))
-                                const Padding(
+                                Padding(
                                   padding: EdgeInsets.only(right: 4),
                                   child: Icon(Icons.star_rounded, size: 14, color: LW.yellow),
                                 ),
@@ -223,12 +271,13 @@ class _Scoreboard extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(l.shortName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                                    Text('${l.flight} · ${l.gender} ${l.weightClass}',
-                                        style: const TextStyle(color: LW.text3, fontSize: 10.5)),
+                                    Text(
+                                      l.shortName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                    ),
+                                    Text('${l.flight} · ${l.gender} ${l.weightClass}', style: TextStyle(color: LW.text3, fontSize: 10.5)),
                                   ],
                                 ),
                               ),
@@ -255,9 +304,9 @@ class _Scoreboard extends StatelessWidget {
                         SizedBox(
                           width: 56,
                           child: Text(
-                            Scoring.hasFullTotal(l) ? Scoring.points(meet, l, Scoring.total(l)).toStringAsFixed(1) : '–',
+                            Scoring.hasFullTotal(l) ? fmtDec(Scoring.points(meet, l, Scoring.total(l)), 1) : '–',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: LW.text2, fontFeatures: LW.tabular, fontSize: 12.5),
+                            style: TextStyle(color: LW.text2, fontFeatures: LW.tabular, fontSize: 12.5),
                           ),
                         ),
                       ],

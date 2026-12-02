@@ -1,11 +1,13 @@
 import 'meet_models.dart';
 
+import '../l10n/l10n.dart';
 /// What each referee card means, per lift.
 ///
 /// Summarised from the IPF Technical Rules card system, which USAPL and
 /// Powerlifting America referees also use. A red light is always shown with
 /// at least one card that names the reason.
 class CardRules {
+  // l10n: keys (shown through tr() in rules_sheet.dart)
   static const Map<Lift, Map<CardColor, List<String>>> reasons = {
     Lift.squat: {
       CardColor.red: [
@@ -57,20 +59,20 @@ class CardRules {
   /// Short headline for a card on a lift, used on chips and toasts.
   static String headline(Lift lift, CardColor card) =>
       switch ((lift, card)) {
-        (Lift.squat, CardColor.red) => 'Depth',
-        (Lift.squat, CardColor.blue) => 'Lockout / downward movement',
-        (Lift.squat, CardColor.yellow) => 'Signals, feet or spotters',
-        (Lift.bench, CardColor.red) => 'Bar not to chest',
-        (Lift.bench, CardColor.blue) => 'Downward movement / lockout',
-        (Lift.bench, CardColor.yellow) => 'Signals, position or heave',
-        (Lift.deadlift, CardColor.red) => 'Lockout',
-        (Lift.deadlift, CardColor.blue) => 'Downward movement / hitching',
-        (Lift.deadlift, CardColor.yellow) => 'Early down / control / feet',
+        (Lift.squat, CardColor.red) => tr('Depth'),
+        (Lift.squat, CardColor.blue) => tr('Lockout / downward movement'),
+        (Lift.squat, CardColor.yellow) => tr('Signals, feet or spotters'),
+        (Lift.bench, CardColor.red) => tr('Bar not to chest'),
+        (Lift.bench, CardColor.blue) => tr('Downward movement / lockout'),
+        (Lift.bench, CardColor.yellow) => tr('Signals, position or heave'),
+        (Lift.deadlift, CardColor.red) => tr('Lockout'),
+        (Lift.deadlift, CardColor.blue) => tr('Downward movement / hitching'),
+        (Lift.deadlift, CardColor.yellow) => tr('Early down / control / feet'),
       };
 
   static String colorName(CardColor card) => switch (card) {
-        CardColor.red => 'Red card',
-        CardColor.blue => 'Blue card',
-        CardColor.yellow => 'Yellow card',
+        CardColor.red => tr('Red card'),
+        CardColor.blue => tr('Blue card'),
+        CardColor.yellow => tr('Yellow card'),
       };
 }

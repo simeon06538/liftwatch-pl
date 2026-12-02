@@ -1,16 +1,22 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'lockscreen/widget_bridge.dart';
 import 'models/meet_models.dart';
 import 'state/meet_controller.dart';
+import 'state/network_status.dart';
 import 'ui/app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final controller = MeetController();
   await controller.init();
+  final network = NetworkStatus();
+  controller.attachNetwork(network);
+  unawaited(network.start());
   unawaited(LockScreenBridge(controller).init());
 
   // Web deep links used by the demo recording: ?demo=1&tab=2&speed=1.5
@@ -30,6 +36,8 @@ Future<void> main() async {
     initialTab: int.tryParse(q['tab'] ?? '') ?? 0,
   );
   final zoom = double.tryParse(q['zoom'] ?? '') ?? 1;
+  // The browser preview behaves like the app: no browser right-click menu.
+  if (kIsWeb) unawaited(BrowserContextMenu.disableContextMenu());
   runApp(zoom > 1 ? _DemoZoom(zoom: zoom, child: app) : app);
 }
 

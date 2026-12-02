@@ -30,6 +30,17 @@ abstract class SpeedControl {
   set speed(double v);
 }
 
+/// Live feeds that can stop while the phone is offline and catch up the
+/// moment it is back.
+abstract class Resumable {
+  /// Stop asking the source (no network: every request would fail).
+  void pause();
+
+  /// The network is back: fetch everything missed now, from where the
+  /// feed left off, instead of waiting out a back-off.
+  Future<void> resume();
+}
+
 /// Live feeds that check themselves against the source.
 abstract class FeedCheck {
   /// When the last change arrived.
@@ -96,7 +107,7 @@ class DemoFeed implements MeetFeed, SpeedControl {
 /// what the feed delivered, by CouchDB revision: anything newer (a change
 /// both missed) is applied and counted. Older revisions never overwrite
 /// newer ones, whichever path delivers them.
-class LiftingCastFeed implements MeetFeed, FeedCheck {
+class LiftingCastFeed implements MeetFeed, FeedCheck, Resumable {
   LiftingCastFeed(
     this.meetId, {
     LiftingCastClient? client,
@@ -112,6 +123,35 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
   Timer? _checkTimer;
   Timer? _quickTimer;
   bool _checking = false;
+  bool _paused = false;
+  Completer<void>? _wake;
+
+  /// Waits [d], or less if [resume] is called.
+  Future<void> _sleep(Duration d) {
+    final c = _wake = Completer<void>();
+    final t = Timer(d, () {
+      if (!c.isCompleted) c.complete();
+    });
+    return c.future.whenComplete(t.cancel);
+  }
+
+  @override
+  void pause() {
+    _paused = true;
+    _status = 'Offline';
+    _publish();
+  }
+
+  @override
+  Future<void> resume() async {
+    if (_disposed) return;
+    _paused = false;
+    final w = _wake;
+    if (w != null && !w.isCompleted) w.complete();
+    // Everything since the last update seen, then a full check to be sure.
+    await quickCheck();
+    await checkNow();
+  }
   bool _quickRunning = false;
   String? _quickSeq;
 
@@ -162,7 +202,7 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
 
   /// Asks LiftingCast for anything changed since the last update seen.
   Future<void> quickCheck() async {
-    if (_quickRunning || _disposed || _quickSeq == null) return;
+    if (_quickRunning || _disposed || _paused || _quickSeq == null) return;
     _quickRunning = true;
     try {
       final (changes, next) = await _client.changesSince(meetId, _quickSeq!);
@@ -204,7 +244,7 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
 
   @override
   Future<void> checkNow() async {
-    if (_checking || _disposed) return;
+    if (_checking || _disposed || _paused) return;
     _checking = true;
     try {
       final (docs, _) = await _client.loadMeet(meetId);
@@ -237,6 +277,10 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
     var seq = since;
     var backoff = 2;
     while (!_disposed) {
+      if (_paused) {
+        await _sleep(const Duration(seconds: 30));
+        continue;
+      }
       try {
         final (changes, next) = await _client.pollChanges(meetId, seq);
         seq = next;
@@ -253,9 +297,10 @@ class LiftingCastFeed implements MeetFeed, FeedCheck {
         }
       } catch (_) {
         if (_disposed) return;
-        _status = 'Reconnecting…';
+        // A request already out when the network went stays "Offline".
+        _status = _paused ? 'Offline' : 'Reconnecting…';
         _publish();
-        await Future<void>.delayed(Duration(seconds: backoff));
+        await _sleep(Duration(seconds: backoff));
         backoff = (backoff * 2).clamp(2, 30);
       }
     }

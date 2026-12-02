@@ -1,5 +1,6 @@
 import '../models/meet_models.dart';
 
+import '../l10n/l10n.dart';
 enum IssueLevel { info, warning }
 
 /// Something in the meet's scoring that does not add up.
@@ -51,8 +52,9 @@ class ScoringChecks {
             out.add(ScoringIssue(
               lifterId: l.id,
               ref: ref,
-              text: '${name(a)} saved as ${a.isGood ? 'GOOD' : 'NO LIFT'} but the lights were $whites white, '
-                  '${3 - whites} red',
+              text: (a.isGood
+                  ? tr('{0} saved as GOOD but the lights were {1} white, {2} red', [name(a), whites, 3 - whites])
+                  : tr('{0} saved as NO LIFT but the lights were {1} white, {2} red', [name(a), whites, 3 - whites])),
             ));
           }
           for (final e in a.decisions.entries) {
@@ -61,7 +63,7 @@ class ScoringChecks {
                 lifterId: l.id,
                 ref: ref,
                 level: IssueLevel.info,
-                text: '${name(a)}: ${e.key.label.toLowerCase()} referee gave a white light with a card',
+                text: tr('{0}: {1} referee gave a white light with a card', [name(a), e.key.label.toLowerCase()]),
               ));
             }
           }
@@ -73,7 +75,7 @@ class ScoringChecks {
             out.add(ScoringIssue(
               lifterId: l.id,
               ref: ref,
-              text: '${name(a)}: ${_w(a.weight!)} ${meet.unitLabel} is not a loadable weight',
+              text: tr('{0}: {1} {2} is not a loadable weight', [name(a), _w(a.weight!), meet.unitLabel]),
             ));
           }
           if (a.number > 1) {
@@ -82,8 +84,7 @@ class ScoringChecks {
               out.add(ScoringIssue(
                 lifterId: l.id,
                 ref: ref,
-                text: '${name(a)} (${_w(a.weight!)}) is lower than attempt ${prev.number} (${_w(prev.weight!)}): '
-                    'attempts can only go up',
+                text: tr('{0} ({1}) is lower than attempt {2} ({3}): attempts can only go up', [name(a), _w(a.weight!), prev.number, _w(prev.weight!)]),
               ));
             }
           }
@@ -95,7 +96,7 @@ class ScoringChecks {
     if (meet.isKg && cls != null && bw != null && !l.weightClass.contains('+') && bw > cls + 1e-9) {
       out.add(ScoringIssue(
         lifterId: l.id,
-        text: 'Bodyweight ${_w(bw)} is over the ${l.weightClass} class',
+        text: tr('Bodyweight {0} is over the {1} class', [_w(bw), l.weightClass]),
       ));
     }
     return out;
