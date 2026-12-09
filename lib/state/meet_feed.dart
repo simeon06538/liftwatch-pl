@@ -228,7 +228,9 @@ class LiftingCastFeed implements MeetFeed, FeedCheck, Resumable {
   bool _apply(List<Map<String, dynamic>> changes) {
     var any = false;
     for (final doc in changes) {
-      final id = doc['_id'] as String;
+      // A document without a text id cannot be stored; skip it, keep the rest.
+      final id = doc['_id'];
+      if (id is! String) continue;
       if (doc['_deleted'] == true) {
         any = _docs.remove(id) != null || any;
         continue;

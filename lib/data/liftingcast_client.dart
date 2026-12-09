@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'safe_text.dart';
+
 import 'meet_schedule.dart';
 
 import '../l10n/l10n.dart';
@@ -58,15 +60,17 @@ class LiftingCastClient {
         .timeout(const Duration(seconds: 20));
     _check(res, tr('meet list'));
     final body = jsonDecode(res.body) as Map<String, dynamic>;
-    final docs = (body['docs'] as List? ?? const []).cast<Map>();
+    final list = body['docs'];
+    // One malformed meet in LiftingCast's public list must not empty ours.
+    final docs = list is List ? list.whereType<Map>() : const <Map>[];
     final meets = [
       for (final d in docs)
         if (d['showOnHomePage'] != false && d['_id'] is String)
           LcMeetSummary(
-            id: d['_id'] as String,
-            name: (d['name'] as String? ?? '').trim(),
+            id: asString(d['_id']) ?? '',
+            name: cleanText(d['name']),
             date: LcMeetSummary.parseDate(
-                d['date'] as String?, d['dateFormat'] as String?),
+                asString(d['date']), asString(d['dateFormat'])),
           ),
     ];
     meets.sort((a, b) =>
@@ -84,9 +88,11 @@ class LiftingCastClient {
     _check(res, tr('meet {0}', [meetId]));
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     final docs = <String, Map<String, dynamic>>{};
-    for (final row in (body['rows'] as List).cast<Map>()) {
+    final rows = body['rows'];
+    for (final row in rows is List ? rows.whereType<Map>() : const <Map>[]) {
       final doc = row['doc'];
-      if (doc is Map<String, dynamic>) docs[row['id'] as String] = doc;
+      final id = asString(row['id']);
+      if (doc is Map<String, dynamic> && id != null) docs[id] = doc;
     }
     return (docs, '${body['update_seq'] ?? 'now'}');
   }
@@ -109,7 +115,8 @@ class LiftingCastClient {
     _check(res, 'changes');
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     final changed = <Map<String, dynamic>>[];
-    for (final r in (body['results'] as List? ?? const []).cast<Map>()) {
+    final results = body['results'];
+    for (final r in results is List ? results.whereType<Map>() : const <Map>[]) {
       if (r['deleted'] == true) {
         changed.add({'_id': r['id'], '_deleted': true});
       } else if (r['doc'] is Map<String, dynamic>) {

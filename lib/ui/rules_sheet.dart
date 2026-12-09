@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app.dart';
+
 import '../models/card_rules.dart';
 import '../models/meet_models.dart';
 import 'theme.dart';
@@ -9,6 +11,8 @@ import '../l10n/l10n.dart';
 
 /// Reference for the referee light and card system.
 void showRulesSheet(BuildContext context) {
+  // Card meanings are the IPF rules; a meet of another federation says so.
+  final federation = MeetScope.read(context).meet?.federation ?? '';
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -29,6 +33,13 @@ void showRulesSheet(BuildContext context) {
             ),
             style: TextStyle(color: LW.text2),
           ),
+          if (federation.isNotEmpty && !CardRules.usesIpfCards(federation)) ...[
+            const SizedBox(height: 8),
+            Text(
+              tr('{0} may not judge with these cards. The meanings below are the IPF rules, shown for reference.', [federation]),
+              style: TextStyle(color: LW.yellow, fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,

@@ -30,6 +30,11 @@ enum LiveActivityChannel {
         return
       }
       switch call.method {
+      case "supported":
+        // The lock-screen widget and Live Activity live in the LiftWatchWidget
+        // extension (docs/ios-widget-setup.md). Without it the app hides them.
+        let ext = Bundle.main.builtInPlugInsURL?.appendingPathComponent("LiftWatchWidget.appex")
+        result(ext.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
       case "update":
         let args = call.arguments as? [String: Any] ?? [:]
         Task {

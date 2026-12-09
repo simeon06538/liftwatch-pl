@@ -38,23 +38,38 @@ class LockScreenBridge {
   Future<void> init() async {
     if (kIsWeb) return;
     try {
-      await _notifications.initialize(
-        settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-          iOS: DarwinInitializationSettings(),
-        ),
-      );
+      // Notifications carry the lock-screen status on Android only; on
+      // iPhone the Live Activity does, so no notification permission is
+      // ever asked for there.
       if (_android) {
+        await _notifications.initialize(
+          settings: const InitializationSettings(
+            android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          ),
+        );
         await _notifications
             .resolvePlatformSpecificImplementation<
                 AndroidFlutterLocalNotificationsPlugin>()
             ?.requestNotificationsPermission();
       }
-      if (_ios) await HomeWidget.setAppGroupId(appGroupId);
+      if (_ios) {
+        controller.setLockScreenAvailable(await _iosSupported());
+        await HomeWidget.setAppGroupId(appGroupId);
+      }
     } catch (e) {
       debugPrint('Lock screen setup failed: $e');
     }
     controller.addListener(_onChange);
+  }
+
+  /// The iPhone build includes the widget extension (lock-screen widget and
+  /// Live Activity) on iOS 16.2 or later.
+  Future<bool> _iosSupported() async {
+    try {
+      return await _liveActivity.invokeMethod<bool>('supported') ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _onChange() {

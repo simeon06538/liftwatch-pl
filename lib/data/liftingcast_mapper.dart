@@ -1,4 +1,5 @@
 import '../models/meet_models.dart';
+import 'safe_text.dart';
 import 'liftingcast_client.dart';
 import 'meet_schedule.dart';
 
@@ -54,9 +55,10 @@ class LiftingCastMapper {
     final attemptsByLifter = <String, Map<Lift, List<Attempt>>>{};
     final attemptRefs = <String, AttemptRef>{};
     for (final a in attemptDocs) {
-      final lifterId = a['lifterId'] as String?;
-      final lift = LiftX.fromLiftingCast(a['liftName'] as String?);
-      final number = int.tryParse('${a['attemptNumber']}');
+      final lifterId = asString(a['lifterId']);
+      final lift = LiftX.fromLiftingCast(asString(a['liftName']));
+      // 1–3, and 4 for a record attempt.
+      final number = asInt(a['attemptNumber'], min: 1, max: 4);
       if (lifterId == null || lift == null || number == null) continue;
       final attempt = Attempt(
         lift: lift,
@@ -70,15 +72,17 @@ class LiftingCastMapper {
           .putIfAbsent(lifterId, () => {})
           .putIfAbsent(lift, () => [])
           .add(attempt);
-      attemptRefs[a['_id'] as String] = AttemptRef(lifterId, lift, number);
+      final attemptId = asString(a['_id']);
+      if (attemptId != null) attemptRefs[attemptId] = AttemptRef(lifterId, lift, number);
     }
 
     final lifters = <String, Lifter>{};
     for (final l in lifterDocs) {
-      final id = l['_id'] as String;
-      final name = (l['name'] as String? ?? '').trim();
-      if (name.isEmpty) continue;
-      final divs = (l['divisions'] as List? ?? const []).cast<Map>();
+      final id = asString(l['_id']);
+      final name = cleanText(l['name'], max: 80);
+      if (id == null || name.isEmpty) continue;
+      final rawDivs = l['divisions'];
+      final divs = rawDivs is List ? rawDivs.whereType<Map>().toList() : const <Map>[];
       final firstDiv = divs.isEmpty ? null : divs.first;
       final division = divisions[firstDiv?['divisionId']];
       final bw = _weight(l['bodyWeight']);
@@ -94,27 +98,31 @@ class LiftingCastMapper {
                 .startsWith('F')
             ? 'F'
             : 'M',
-        team: (l['team'] as String? ?? '').trim().replaceAll(RegExp(r'\s+'), ' '),
-        division: (division?['name'] as String? ?? 'Open').trim(),
+        team: cleanText(l['team']),
+        division: switch (cleanText(division?['name'], max: 60)) {
+          '' => 'Open',
+          final d => d,
+        },
         equipment: _equipment(
             firstDiv?['rawOrEquipped'] ?? division?['rawOrEquipped']),
         weightClass: _weightClass(
             division, firstDiv?['declaredAwardsWeightClassId'], bw),
         bodyweight: bw,
-        lot: int.tryParse('${l['lot'] ?? ''}') ?? 0,
-        session: int.tryParse('${l['session'] ?? ''}') ?? 1,
-        flight: '${l['flight'] ?? 'A'}'.trim().isEmpty
-            ? 'A'
-            : '${l['flight'] ?? 'A'}'.trim(),
-        platformId: l['platformId'] as String? ?? '',
-        state: l['state'] as String? ?? '',
+        lot: asInt(l['lot'], min: 0, max: 9999) ?? 0,
+        session: asInt(l['session'], min: 1, max: 99) ?? 1,
+        flight: switch (cleanText(l['flight'] is num ? '${l['flight']}' : l['flight'], max: 8)) {
+          '' => 'A',
+          final f => f,
+        },
+        platformId: asString(l['platformId']) ?? '',
+        state: cleanText(l['state'], max: 40),
         attempts: attempts,
       );
     }
 
     final refsByPlatform = <String, Map<RefPosition, RefDecision>>{};
     for (final r in refDocs) {
-      final pid = r['platformId'] as String?;
+      final pid = asString(r['platformId']);
       final pos = _position(r['position']);
       if (pid == null || pos == null) continue;
       refsByPlatform.putIfAbsent(pid, () => {})[pos] =
@@ -123,9 +131,10 @@ class LiftingCastMapper {
 
     final platforms = <PlatformState>[
       for (final p in platformDocs)
+        if (asString(p['_id']) case final pid?)
         PlatformState(
-          id: p['_id'] as String,
-          name: 'Platform ${p['name'] ?? ''}'.trim(),
+          id: pid,
+          name: 'Platform ${cleanText(p['name'] is num ? '${p['name']}' : p['name'], max: 30)}'.trim(),
           current: attemptRefs[p['currentAttemptId']],
           clockState: switch (p['clockState']) {
             'started' => ClockState.started,
@@ -133,21 +142,27 @@ class LiftingCastMapper {
             _ => ClockState.initial,
           },
           clockStartedAt: clockStarts[p['_id']],
-          clockLength: Duration(
-              milliseconds: (p['clockTimerLength'] as num?)?.toInt() ?? 60000),
+          // 1 s to 10 min; anything else is not a real clock.
+          clockLength: Duration(milliseconds: asInt(p['clockTimerLength'], min: 1000, max: 600000) ?? 60000),
           liveRefs: refsByPlatform[p['_id']] ?? const {},
           barAndCollars: _weight(p['barAndCollarsWeight']) ?? 25,
         ),
     ]..sort((a, b) => a.name.compareTo(b.name));
 
-    final name = (meetDoc?['name'] as String? ?? 'LiftingCast meet').trim();
-    final federation = _federation(meetDoc?['federation'] as String?);
+    final name = switch (cleanText(meetDoc?['name'])) {
+      '' => 'LiftingCast meet',
+      final n => n,
+    };
+    final federation = _federation(cleanText(meetDoc?['federation'], max: 60));
 
     // Days and session times from the published schedule (LiftingCast has
     // one date per meet and none per session).
-    final start = LcMeetSummary.parseDate(meetDoc?['date'] as String?, meetDoc?['dateFormat'] as String?);
+    final start = LcMeetSummary.parseDate(asString(meetDoc?['date']), asString(meetDoc?['dateFormat']));
     final description = entryDoc?['description'];
-    final schedule = start != null && description is String ? MeetSchedule.parse(description, start) : null;
+    // An entry page is a few kB; a huge one is not a schedule.
+    final schedule = start != null && description is String && description.length < 50000
+        ? MeetSchedule.parse(description, start)
+        : null;
     if (schedule != null && schedule.multiDay) {
       lifters.updateAll((_, l) => switch (schedule.sessions[l.session]?.day) {
             final d? when d != l.day => _withDay(l, d),
@@ -158,9 +173,9 @@ class LiftingCastMapper {
       id: meetId,
       name: name,
       source: MeetSource.liftingCast,
-      date: meetDoc?['date'] as String? ?? '',
+      date: asString(meetDoc?['date']) ?? '',
       federation: federation,
-      units: (meetDoc?['units'] as String? ?? 'KG').toUpperCase(),
+      units: (asString(meetDoc?['units']) ?? '').toUpperCase() == 'LBS' ? 'LBS' : 'KG',
       lifters: lifters,
       platforms: platforms,
       updatedAt: DateTime.now(),
@@ -210,9 +225,10 @@ class LiftingCastMapper {
     return out;
   }
 
+  /// A bar or body weight: positive, finite and under 2,000 (kg or lb).
   static double? _weight(Object? v) {
-    final d = v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
-    return d == null || d <= 0 ? null : d;
+    final d = asNumber(v);
+    return d == null || d <= 0 || d >= 2000 ? null : d;
   }
 
   static LiftResult _result(Object? v) => switch (v) {
@@ -276,7 +292,7 @@ class LiftingCastMapper {
     if (classes is Map) {
       final declared = classes[classId];
       if (bw == null && declared is Map && declared['name'] != null) {
-        return '${declared['name']}';
+        return _className(declared['name']);
       }
       if (bw != null) {
         final sorted = classes.values
@@ -286,13 +302,15 @@ class LiftingCastMapper {
           ..sort((a, b) =>
               (a['maxWeight'] as num).compareTo(b['maxWeight'] as num));
         for (final c in sorted) {
-          if (bw <= (c['maxWeight'] as num)) return '${c['name']}';
+          if (bw <= (c['maxWeight'] as num)) return _className(c['name']);
         }
       }
-      if (declared is Map && declared['name'] != null) return '${declared['name']}';
+      if (declared is Map && declared['name'] != null) return _className(declared['name']);
     }
     return '';
   }
+
+  static String _className(Object? v) => cleanText(v is num ? '$v' : v, max: 12);
 
   static String _federation(String? v) => switch (v) {
         null || '' => '',

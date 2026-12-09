@@ -167,7 +167,7 @@ class _LifterSheet extends StatelessWidget {
                               child: Text(
                                 a.juryOverride
                                     ? tr('Jury overturned the decision')
-                                    : a.cards.map((x) => CardRules.headline(lift, x)).join(' · '),
+                                    : a.cards.map((x) => CardRules.reasonIn(meet.federation, lift, x)).join(' · '),
                                 style: TextStyle(color: LW.text2, fontSize: 12),
                               ),
                             ),

@@ -573,5 +573,14 @@
  "{0} meet": "Wettkampf: {0}",
  "DAY {0} OF {1}": "TAG {0} VON {1}",
  "{0} {1} lifter in between": "{0} Athlet ({1}) dazwischen",
- "{0} {1} lifters in between": "{0} Athleten ({1}) dazwischen"
+ "{0} {1} lifters in between": "{0} Athleten ({1}) dazwischen",
+ "{0} (IPF meaning)": "{0} (IPF-Bedeutung)",
+ "{0} may not judge with these cards. The meanings below are the IPF rules, shown for reference.": "{0} bewertet eventuell nicht mit diesen Karten. Die Bedeutungen unten sind die IPF-Regeln, zur Orientierung.",
+ "Delete your account?": "Konto löschen?",
+ "This removes your account and the watch lists saved with it from this device. Lifters you follow while signed out are kept.": "Dein Konto und die damit gespeicherten Folgelisten werden von diesem Gerät entfernt. Athleten, denen du ohne Anmeldung folgst, bleiben erhalten.",
+ "To stop using your Apple ID with LiftWatch entirely, open Settings, tap your name, then Sign-In & Security, then Sign in with Apple.": "Um deine Apple-ID gar nicht mehr mit LiftWatch zu verwenden, öffne Einstellungen, tippe auf deinen Namen und dann auf Anmelden & Sicherheit > Mit Apple anmelden.",
+ "Cancel": "Abbrechen",
+ "Delete account": "Konto löschen",
+ "Tie-breaks and attempt changes here follow the IPF rules; this meet's federation is not known.": "Gleichstände und Versuchsänderungen folgen hier den IPF-Regeln; der Verband dieses Wettkampfs ist unbekannt.",
+ "{0} may use different rules: tie-breaks and attempt changes here follow the IPF rules.": "{0} hat eventuell andere Regeln: Gleichstände und Versuchsänderungen folgen hier den IPF-Regeln."
 }

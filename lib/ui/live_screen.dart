@@ -432,7 +432,7 @@ class _ResultBanner extends StatelessWidget {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      '${CardRules.colorName(card)}: ${CardRules.headline(lift, card)}',
+                      '${CardRules.colorName(card)}: ${CardRules.reasonIn(MeetScope.of(context).platformMeet?.federation ?? '', lift, card)}',
                       style: TextStyle(color: LW.text, fontSize: 12.5),
                     ),
                   ),

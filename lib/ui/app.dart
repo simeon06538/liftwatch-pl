@@ -258,7 +258,7 @@ class _AppShellState extends State<AppShell> {
           description: Text(
             good
                 ? '${tr('Good lift {0}–{1}', [attempt.whiteLights, attempt.redLights])}${attempt.juryOverride ? ' (${tr('jury')})' : ''}'
-                : '${tr('No lift {0}–{1}', [attempt.redLights, attempt.whiteLights])}${cards.isEmpty ? '' : ' · ${CardRules.colorName(cards.first)}: ${CardRules.headline(attempt.lift, cards.first)}'}',
+                : '${tr('No lift {0}–{1}', [attempt.redLights, attempt.whiteLights])}${cards.isEmpty ? '' : ' · ${CardRules.colorName(cards.first)}: ${CardRules.reasonIn(meet.federation, attempt.lift, cards.first)}'}',
           ),
           showProgressBar: false,
         );
@@ -580,6 +580,7 @@ class MeetHeader extends StatelessWidget {
               }
             },
             itemBuilder: (_) => [
+              if (c.lockScreenAvailable)
               PopupMenuItem(
                 value: 'lock',
                 child: ListTile(leading: Icon(Icons.phonelink_lock_rounded), title: Text(tr('Lock screen preview'))),

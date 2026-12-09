@@ -1,0 +1,13 @@
+# Weekly update pull requests for Dart packages and the CI actions, so fixes
+# for vulnerable dependencies arrive without waiting to be noticed.
+version: 2
+updates:
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

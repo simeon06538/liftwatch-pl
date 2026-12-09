@@ -483,12 +483,12 @@ class SectionTitle extends StatelessWidget {
 }
 
 /// Result banner text for an attempt (with card reasons when it failed).
-String resultText(Attempt a) {
+String resultText(Attempt a, {required String federation}) {
   if (!a.done) return '';
   if (a.juryOverride) return a.isGood ? tr('GOOD LIFT · jury overturned') : tr('NO LIFT · jury overturned');
   if (a.isGood) return tr('GOOD LIFT · {0}–{1}', [a.whiteLights, a.redLights]);
   final cards = a.cards;
-  final why = cards.isEmpty ? '' : ' · ${CardRules.headline(a.lift, cards.first)}';
+  final why = cards.isEmpty ? '' : ' · ${CardRules.reasonIn(federation, a.lift, cards.first)}';
   return tr('NO LIFT · {0}–{1}{2}', [a.redLights, a.whiteLights, why]);
 }
 

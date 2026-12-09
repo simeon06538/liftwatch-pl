@@ -30,6 +30,10 @@ class FakeProvider implements SignInProvider {
 
   @override
   Future<void> signOut() async => signOuts++;
+  int revokes = 0;
+
+  @override
+  Future<void> revoke() async => revokes++;
 }
 
 void main() {

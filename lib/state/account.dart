@@ -71,6 +71,10 @@ abstract class SignInProvider {
   bool get available;
   Future<AppUser> signIn();
   Future<void> signOut();
+
+  /// Withdraws LiftWatch's access to the account where the provider allows
+  /// it (deleting an account).
+  Future<void> revoke();
 }
 
 /// Google, through the platform's own Google account picker.
@@ -92,16 +96,19 @@ class GoogleProvider implements SignInProvider {
     };
   }
 
+  Future<void> _init() async {
+    if (_ready) return;
+    await GoogleSignIn.instance.initialize(
+      clientId: AuthConfig.googleClientId.isEmpty ? null : AuthConfig.googleClientId,
+      serverClientId: AuthConfig.googleServerClientId.isEmpty ? null : AuthConfig.googleServerClientId,
+    );
+    _ready = true;
+  }
+
   @override
   Future<AppUser> signIn() async {
     final g = GoogleSignIn.instance;
-    if (!_ready) {
-      await g.initialize(
-        clientId: AuthConfig.googleClientId.isEmpty ? null : AuthConfig.googleClientId,
-        serverClientId: AuthConfig.googleServerClientId.isEmpty ? null : AuthConfig.googleServerClientId,
-      );
-      _ready = true;
-    }
+    await _init();
     if (!g.supportsAuthenticate()) {
       throw SignInFailure(tr('Google sign-in opens in the LiftWatch app on your phone or tablet.'));
     }
@@ -119,6 +126,13 @@ class GoogleProvider implements SignInProvider {
   @override
   Future<void> signOut() async {
     if (_ready) await GoogleSignIn.instance.signOut();
+  }
+
+  /// Disconnects LiftWatch from the Google account (revokes its access).
+  @override
+  Future<void> revoke() async {
+    await _init();
+    await GoogleSignIn.instance.disconnect();
   }
 }
 
@@ -162,6 +176,12 @@ class AppleProvider implements SignInProvider {
   Future<void> signOut() async {
     // Apple has no sign-out call: forgetting the account here is enough.
   }
+
+  /// Nothing to revoke: LiftWatch never exchanges Apple's one-time code for
+  /// tokens (there is no LiftWatch server), so no Apple tokens exist. People
+  /// remove the app from their Apple ID in Settings, as the app explains.
+  @override
+  Future<void> revoke() async {}
 }
 
 /// The account signed in on this device (Apple or Google), remembered
@@ -230,6 +250,30 @@ class AccountController extends ChangeNotifier {
     } finally {
       busy = null;
       notifyListeners();
+    }
+  }
+
+  /// Deletes the account from LiftWatch: the sign-in and every watch list
+  /// saved under it are erased from this device, and the provider's access
+  /// is withdrawn where it can be. Lists kept while signed out stay.
+  Future<void> deleteAccount() async {
+    final u = user;
+    if (u == null) return;
+    final prefix = storagePrefix;
+    user = null;
+    error = null;
+    notifyListeners();
+    final p = prefs;
+    if (p != null) {
+      await p.remove(storageKey);
+      for (final k in p.getKeys().where((k) => k.startsWith(prefix)).toList()) {
+        await p.remove(k);
+      }
+    }
+    try {
+      await providers[u.method]?.revoke();
+    } catch (_) {
+      // Erased here either way; the provider may be unreachable offline.
     }
   }
 

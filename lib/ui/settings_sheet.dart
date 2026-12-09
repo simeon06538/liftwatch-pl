@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
@@ -104,6 +105,50 @@ class _LanguageTile extends StatelessWidget {
   );
 }
 
+extension<T> on T {
+  R let<R>(R Function(T) f) => f(this);
+}
+
+/// Asks before deleting the account, saying exactly what goes.
+Future<void> _confirmDelete(BuildContext context, AccountController account, AppUser u) async {
+  Haptic.tap();
+  final ok = await showAdaptiveDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog.adaptive(
+      title: Text(tr('Delete your account?')),
+      content: Text([
+        tr('This removes your account and the watch lists saved with it from this device. Lifters you follow while signed out are kept.'),
+        if (u.method == SignInMethod.apple)
+          tr('To stop using your Apple ID with LiftWatch entirely, open Settings, tap your name, then Sign-In & Security, then Sign in with Apple.'),
+      ].join('\n\n')),
+      actions: [
+        adaptiveAction(context: context, onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+        adaptiveAction(
+          context: context,
+          destructive: true,
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(tr('Delete')),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) {
+    Haptic.heavy();
+    await account.deleteAccount();
+  }
+}
+
+/// A dialog button that looks native on each platform.
+Widget adaptiveAction({required BuildContext context, required VoidCallback onPressed, required Widget child, bool destructive = false}) {
+  final apple = Theme.of(context).platform == TargetPlatform.iOS || Theme.of(context).platform == TargetPlatform.macOS;
+  if (apple) return CupertinoDialogAction(onPressed: onPressed, isDestructiveAction: destructive, child: child);
+  return TextButton(
+    style: destructive ? TextButton.styleFrom(foregroundColor: LW.red) : null,
+    onPressed: onPressed,
+    child: child,
+  );
+}
+
 class _AccountPanel extends StatelessWidget {
   const _AccountPanel({required this.account});
   final AccountController account;
@@ -144,7 +189,20 @@ class _AccountPanel extends StatelessWidget {
             ),
           ],
         ),
-      );
+      ).let((row) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              row,
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  style: TextButton.styleFrom(foregroundColor: LW.red),
+                  onPressed: () => _confirmDelete(context, account, u),
+                  child: Text(tr('Delete account')),
+                ),
+              ),
+            ],
+          ));
     }
     final methods = account.methods;
     if (methods.isEmpty) {

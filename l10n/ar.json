@@ -573,5 +573,14 @@
  "{0} meet": "منافسة {0}",
  "DAY {0} OF {1}": "اليوم {0} من {1}",
  "{0} {1} lifter in between": "{0} رباع ({1}) بينهما",
- "{0} {1} lifters in between": "{0} رباعين ({1}) بينهم"
+ "{0} {1} lifters in between": "{0} رباعين ({1}) بينهم",
+ "{0} (IPF meaning)": "{0} (حسب IPF)",
+ "{0} may not judge with these cards. The meanings below are the IPF rules, shown for reference.": "قد لا يستخدم {0} هذه البطاقات. المعاني أدناه هي قواعد IPF للاستئناس فقط.",
+ "Delete your account?": "حذف حسابك؟",
+ "This removes your account and the watch lists saved with it from this device. Lifters you follow while signed out are kept.": "سيُحذف حسابك وقوائم المتابعة المحفوظة معه من هذا الجهاز. يبقى الرباعون الذين تتابعهم دون تسجيل الدخول.",
+ "To stop using your Apple ID with LiftWatch entirely, open Settings, tap your name, then Sign-In & Security, then Sign in with Apple.": "للتوقف تمامًا عن استخدام Apple ID مع LiftWatch، افتح الإعدادات واضغط على اسمك، ثم تسجيل الدخول والأمن > تسجيل الدخول باستخدام Apple.",
+ "Cancel": "إلغاء",
+ "Delete account": "حذف الحساب",
+ "Tie-breaks and attempt changes here follow the IPF rules; this meet's federation is not known.": "تتبع هنا قواعد كسر التعادل وتغيير المحاولات قواعد IPF؛ اتحاد هذه البطولة غير معروف.",
+ "{0} may use different rules: tie-breaks and attempt changes here follow the IPF rules.": "قد يستخدم {0} قواعد مختلفة: تتبع هنا قواعد كسر التعادل وتغيير المحاولات قواعد IPF."
 }

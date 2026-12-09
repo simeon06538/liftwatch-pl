@@ -75,6 +75,7 @@ class WatchScreen extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: _RivalTile(need: r),
           ),
+        if (c.lockScreenAvailable) ...[
         SectionTitle(tr('Lock screen')),
         Glass(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -108,6 +109,7 @@ class WatchScreen extends StatelessWidget {
             ],
           ),
         ),
+        ],
       ],
     );
   }

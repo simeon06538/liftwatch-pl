@@ -573,5 +573,14 @@
  "{0} meet": "{0}の部",
  "DAY {0} OF {1}": "{1}日間中{0}日目",
  "{0} {1} lifter in between": "間に{1}の選手 {0} 人",
- "{0} {1} lifters in between": "間に{1}の選手 {0} 人"
+ "{0} {1} lifters in between": "間に{1}の選手 {0} 人",
+ "{0} (IPF meaning)": "{0}（IPFでの意味）",
+ "{0} may not judge with these cards. The meanings below are the IPF rules, shown for reference.": "{0}ではこのカードを使わない場合があります。以下はIPFルールでの意味で、参考用です。",
+ "Delete your account?": "アカウントを削除しますか？",
+ "This removes your account and the watch lists saved with it from this device. Lifters you follow while signed out are kept.": "この端末からアカウントと、それに保存したウォッチリストを削除します。サインインせずにフォローしている選手はそのまま残ります。",
+ "To stop using your Apple ID with LiftWatch entirely, open Settings, tap your name, then Sign-In & Security, then Sign in with Apple.": "LiftWatchでApple IDを完全に使わないようにするには、「設定」でご自身の名前をタップし、「サインインとセキュリティ」>「Appleでサインイン」を開いてください。",
+ "Cancel": "キャンセル",
+ "Delete account": "アカウントを削除",
+ "Tie-breaks and attempt changes here follow the IPF rules; this meet's federation is not known.": "ここでの同点の扱いと試技変更はIPFルールに基づきます。この大会の連盟は不明です。",
+ "{0} may use different rules: tie-breaks and attempt changes here follow the IPF rules.": "{0}はルールが異なる場合があります。ここでの同点の扱いと試技変更はIPFルールに基づきます。"
 }

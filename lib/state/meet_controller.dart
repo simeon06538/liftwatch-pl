@@ -192,6 +192,17 @@ class MeetController extends ChangeNotifier {
   /// Lock-screen tracking (Android ongoing notification / iOS Live Activity).
   bool lockScreenEnabled = true;
 
+  /// The lock-screen features exist in this build. On iPhone they need the
+  /// LiftWatch widget extension (docs/ios-widget-setup.md); without it the
+  /// switch and preview are hidden rather than offered and doing nothing.
+  bool lockScreenAvailable = true;
+
+  void setLockScreenAvailable(bool v) {
+    if (lockScreenAvailable == v) return;
+    lockScreenAvailable = v;
+    notifyListeners();
+  }
+
   Stream<MeetEvent> get events => _events.stream;
 
   // ---------------------------------------------------------------------------

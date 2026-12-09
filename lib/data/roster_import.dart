@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../models/meet_models.dart';
 import '../state/meet_feed.dart';
 import 'opl_meets.dart';
+import 'safe_text.dart';
 
 import '../l10n/l10n.dart';
 /// One name on a roster someone pasted or linked.
@@ -102,6 +104,8 @@ class RosterParser {
   /// team in other columns (tab, comma, semicolon, pipe or " - ").
   /// A CSV header row with a "name" column is used when present.
   static List<RosterEntry> parse(String input) {
+    // Pasted or fetched text: no hidden characters (they could disguise a name).
+    input = stripHidden(input);
     final lines = input.split(RegExp(r'\r?\n')).map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
     if (lines.isEmpty) return const [];
     final out = <RosterEntry>[];
@@ -124,7 +128,7 @@ class RosterParser {
         String at(int i) => i >= 0 && i < cells.length ? cells[i].trim() : '';
         final name = _cleanName(at(nameCol));
         if (name == null) continue;
-        add(RosterEntry(name: name, gender: _sex(at(sexCol)), weightClass: _class(at(classCol)), team: at(teamCol)));
+        add(RosterEntry(name: name, gender: _sex(at(sexCol)), weightClass: _class(at(classCol)), team: cleanText(at(teamCol))));
       }
       return out;
     }
@@ -146,7 +150,7 @@ class RosterParser {
           team = c;
         }
       }
-      if (name != null) add(RosterEntry(name: name, gender: gender, weightClass: cls, team: team));
+      if (name != null) add(RosterEntry(name: name, gender: gender, weightClass: cls, team: cleanText(team)));
     }
     return out;
   }
@@ -216,17 +220,28 @@ class RosterFetcher {
   RosterFetcher({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
 
+  /// Most bytes read from a linked page.
+  static const maxBytes = 3 * 1024 * 1024;
+
   Future<String> fetchText(String url) async {
     final uri = Uri.tryParse(url.trim());
     if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) {
       throw const FormatException('Paste a full http(s):// link');
     }
     final target = kIsWeb ? Uri.parse('${Uri.base.origin}/fetch').replace(queryParameters: {'url': uri.toString()}) : uri;
-    final res = await _client.get(target, headers: const {'User-Agent': 'LiftWatch roster import'}).timeout(const Duration(seconds: 25));
+    final req = http.Request('GET', target)..headers['User-Agent'] = 'LiftWatch roster import';
+    final res = await _client.send(req).timeout(const Duration(seconds: 25));
     if (res.statusCode != 200) throw http.ClientException('The page returned ${res.statusCode}');
     final type = res.headers['content-type'] ?? '';
     if (type.contains('pdf')) throw const FormatException('That link is a PDF. Copy the names from it and paste them instead.');
-    final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+    // A line-up page is a few hundred kB at most: stop reading past 3 MB so
+    // a huge (or endless) download cannot exhaust the phone's memory.
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in res.stream.timeout(const Duration(seconds: 25))) {
+      bytes.add(chunk);
+      if (bytes.length > maxBytes) break;
+    }
+    final body = utf8.decode(bytes.takeBytes(), allowMalformed: true);
     return type.contains('html') || body.trimLeft().startsWith('<') ? RosterParser.htmlToText(body) : body;
   }
 

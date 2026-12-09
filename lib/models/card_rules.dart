@@ -70,6 +70,21 @@ class CardRules {
         (Lift.deadlift, CardColor.yellow) => tr('Early down / control / feet'),
       };
 
+  /// Federations that judge with the IPF card system, where a card's colour
+  /// names the reason (USAPL and Powerlifting America use IPF technical
+  /// rules). Elsewhere a card may mean something else, so the IPF meaning
+  /// is shown as such and never as that meet's official reason.
+  static bool usesIpfCards(String federation) => _ipfCards.hasMatch(federation.toUpperCase());
+
+  static final _ipfCards = RegExp(
+    r'\b(IPF|USAPL|USA POWERLIFTING|POWERLIFTING AMERICA|AMP|NAPF|EPF|CPU|BRITISH POWERLIFTING|POWERLIFTING AUSTRALIA)\b',
+  );
+
+  /// The reason [card] gives on [lift] at a meet of [federation]: the rule
+  /// itself under IPF cards, otherwise labelled as the IPF meaning.
+  static String reasonIn(String federation, Lift lift, CardColor card) =>
+      usesIpfCards(federation) ? headline(lift, card) : tr('{0} (IPF meaning)', [headline(lift, card)]);
+
   static String colorName(CardColor card) => switch (card) {
         CardColor.red => tr('Red card'),
         CardColor.blue => tr('Blue card'),

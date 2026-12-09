@@ -5,6 +5,7 @@ import '../engine/forecast.dart';
 import '../engine/head_to_head.dart';
 import '../engine/lifting_order.dart';
 import '../engine/scoring.dart';
+import '../models/card_rules.dart';
 import '../models/meet_models.dart';
 import '../state/meet_controller.dart';
 import '../state/app_settings.dart';
@@ -251,6 +252,17 @@ class _CompareSheetState extends State<CompareSheet> {
               ].join(' '),
               style: TextStyle(color: LW.text3, fontSize: 11.5),
             ),
+            // Tie-breaks and attempt changes here are the IPF rules; say so
+            // where the meet's federation may judge differently.
+            if (!CardRules.usesIpfCards(meet.federation)) ...[
+              const SizedBox(height: 6),
+              Text(
+                meet.federation.isEmpty
+                    ? tr('Tie-breaks and attempt changes here follow the IPF rules; this meet\'s federation is not known.')
+                    : tr('{0} may use different rules: tie-breaks and attempt changes here follow the IPF rules.', [meet.federation]),
+                style: TextStyle(color: LW.yellow, fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+            ],
           ],
         );
       },
